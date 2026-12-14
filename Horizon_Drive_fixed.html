@@ -673,7 +673,7 @@
                     dampingCompression: 4.6,
                     maxSuspensionForce: 150000,
                     rollInfluence: 0.06,
-                    axleLocal: new CANNON.Vec3(1, 0, 0), // +X right axle ensures wheel rotation matches forward motion
+                    axleLocal: new CANNON.Vec3(-1, 0, 0), // Cannon-es wheel axle orientation; keeps engine force aligned with -Z forward
                     chassisConnectionPointLocal: new CANNON.Vec3(0, 0, 0),
                     maxSuspensionTravel: 0.30,
                     customSlidingRotationalSpeed: -30,
@@ -772,7 +772,7 @@
                 // Roof Panel
                 const roof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.08, 1.65), bodyPaint);
                 roof.position.set(0, 0.93, 0.22);
-                roof.castShadow = true;
+                roof.castShadowroof.castShadow = true;
                 this.carGroup.add(roof);
 
                 // Side Mirrors (helps visual orientation)
@@ -833,15 +833,24 @@
             resetToRoad(targetZ = null) {
                 const z = targetZ !== null ? targetZ : this.chassisBody.position.z;
                 const roadX = WorldGenerator.getRoadCenterX(z);
-                const roadY = WorldGenerator.getRoadElevation(z) + 1.05;
+                const roadY = WorldGenerator.getRoadElevation(z) + 0.82;
                 const dir = WorldGenerator.getRoadDirection(z);
 
                 this.chassisBody.velocity.set(0, 0, 0);
                 this.chassisBody.angularVelocity.set(0, 0, 0);
                 this.chassisBody.position.set(roadX, roadY, z);
+                this.chassisBody.previousPosition.copy(this.chassisBody.position);
+                this.chassisBody.interpolatedPosition.copy(this.chassisBody.position);
+                this.chassisBody.aabbNeedsUpdate = true;
 
                 const yaw = Math.atan2(-dir.x, -dir.z);
                 this.chassisBody.quaternion.setFromEuler(0, yaw, 0);
+                this.chassisBody.previousQuaternion.copy(this.chassisBody.quaternion);
+                this.chassisBody.interpolatedQuaternion.copy(this.chassisBody.quaternion);
+                this.vehicle.updateWheelTransform(0);
+                this.vehicle.updateWheelTransform(1);
+                this.vehicle.updateWheelTransform(2);
+                this.vehicle.updateWheelTransform(3);
             }
 
             // Computes safe left or right door exit coordinates checked against obstacles
