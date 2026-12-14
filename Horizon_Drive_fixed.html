@@ -667,15 +667,15 @@
                     radius: 0.40,
                     directionLocal: new CANNON.Vec3(0, -1, 0),
                     suspensionStiffness: 42,
-                    suspensionRestLength: 0.36,
-                    frictionSlip: 4.8,             // Strong lateral & longitudinal tire grip
+                    suspensionRestLength: 0.42,
+                    frictionSlip:5.2,             // Strong lateral & longitudinal tire grip
                     dampingRelaxation: 2.8,
                     dampingCompression: 4.6,
                     maxSuspensionForce: 150000,
                     rollInfluence: 0.06,
                     axleLocal: new CANNON.Vec3(-1, 0, 0), // Cannon-es wheel axle orientation; keeps engine force aligned with -Z forward
                     chassisConnectionPointLocal: new CANNON.Vec3(0, 0, 0),
-                    maxSuspensionTravel: 0.30,
+                    maxSuspensionTravel: 0.38,
                     customSlidingRotationalSpeed: -30,
                     useCustomSlidingRotationalSpeed: true
                 };
@@ -1119,13 +1119,33 @@
                     this.physicsWorld.removeBody(this.body);
                 }
             }
+                resetToRoad(targetZ = null) {
+                    const z = targetZ !== null ? targetZ : this.chassisBody.position.z;
+                    const roadX = WorldGenerator.getRoadCenterX(z);
+                    const roadY = WorldGenerator.getRoadElevation(z);
+                    const dir = WorldGenerator.getRoadDirection(z);
 
-            resetToRoad() {
-                const z = this.body.position.z;
-                const x = WorldGenerator.getRoadCenterX(z);
-                const y = WorldGenerator.getRoadElevation(z);
-                this.spawnAt(new THREE.Vector3(x, y, z), this.yaw);
-            }
+                    this.chassisBody.velocity.set(0, 0, 0);
+                    this.chassisBody.angularVelocity.set(0, 0, 0);
+                    this.chassisBody.force.set(0, 0, 0);
+                    this.chassisBody.torque.set(0, 0, 0);
+
+                    // Spawn high enough for the suspension rays to find the road.
+                    this.chassisBody.position.set(roadX, roadY + 1.2, z);
+
+                    const yaw = Math.atan2(-dir.x, -dir.z);
+                    this.chassisBody.quaternion.setFromEuler(0, yaw, 0);
+
+                    this.currentSteer = 0;
+                    this.currentEngineForce = 0;
+
+                    for (let i = 0; i < 4; i++) {
+                        this.vehicle.setSteeringValue(0, i);
+                        this.vehicle.applyEngineForce(0, i);
+                        this.vehicle.setBrake(0, i);
+                    }
+                }
+
 
             update(dt, input, cameraYaw) {
                 if (!this.isActive) return null;
