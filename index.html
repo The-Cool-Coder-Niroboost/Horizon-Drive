@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Horizon Drive</title>
-<meta name="claude:search" content="Horizon Drive is a 3D endless driving and walking simulator. Drive a blue car along a winding procedural road with hills, trees and rocks, get out and explore on foot, switch cameras and weather, and hear engine, tire, wind and footstep sounds. Similar to an open-world driving sandbox.">
+<meta name="claude:search" content="Horizon Drive is a 3D endless driving and walking simulator. Drive a sports car, pickup, bus, ATV or motorbike along a winding procedural road with hills, trees and rocks, get out and explore on foot, switch cameras and weather, and hear engine, tire, wind and footstep sounds. Similar to an open-world driving sandbox.">
 <style>
 :root{--bg:#090d16;--panel:rgba(13,19,31,.78);--line:rgba(255,255,255,.12);--text:#e2e8f0;--mute:#94a3b8;--accent:#38bdf8}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
@@ -31,6 +31,21 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
 #touch{display:none}
 @media (pointer:coarse){#touch{display:flex}#bl{display:none}}
 #touch button{position:fixed;width:58px;height:58px;font-size:12px;font-weight:700;z-index:6}
+
+#ring{--p:0%;width:96px;height:96px;border-radius:50%;position:relative;display:flex;align-items:center;justify-content:center;background:conic-gradient(from 225deg,#38bdf8,#34d399 calc(var(--p)*.5),#fbbf24 calc(var(--p)*.75),#f43f5e 0) }
+#ring{-webkit-mask:none}
+#ring::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 225deg,transparent calc(var(--p)*.75),rgba(13,19,31,.92) 0 75%,transparent 0)}
+#ring::before{content:"";position:absolute;inset:8px;border-radius:50%;background:#0d131f;z-index:1}
+#ring>div{position:relative;z-index:2;text-align:center;line-height:1}
+#ring #speed{font-size:28px}#ring small{display:block;font-size:9px;color:var(--mute);margin-top:3px}
+#map{position:fixed;z-index:4;left:10px;top:calc(env(safe-area-inset-top,0px) + 84px);width:132px;height:132px;border-radius:50%;padding:0;background:rgba(13,19,31,.7)}
+#garage{position:fixed;z-index:8;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);display:none;gap:8px;padding:10px;max-width:96vw;overflow-x:auto}
+#garage.open{display:flex}
+.gc{min-width:108px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;color:var(--text);padding:10px 8px;cursor:pointer;text-align:center}
+.gc:hover{background:rgba(255,255,255,.12)}.gc.on{border-color:var(--accent);background:rgba(56,189,248,.2)}
+.gc .ic{font-size:28px;display:block}.gc b{font-size:12px;display:block;margin-top:2px}.gc small{font-size:10px;color:var(--mute)}
+#start{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(9,13,22,.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:16px}
+#start h1{margin:0 0 6px;font-size:26px;letter-spacing:.12em}#start p{color:var(--mute);line-height:1.6;font-size:13px}
 </style>
 </head>
 <body>
@@ -41,6 +56,7 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
  <span style="color:var(--mute)">Travelled</span> <b id="dist">0.00 km</b> &nbsp; <span style="color:var(--mute)">Alt</span> <b id="alt">0 m</b></div>
 
 <div id="tr" class="fx">
+ <button class="b" id="bGarage">🚗 Garage [G]</button>
  <button class="b g" id="bEnter">Exit Car [F]</button>
  <button class="b" id="bCam">Chase Cam [C]</button>
  <button class="b" id="bWeather">Clear Day [T]</button>
@@ -52,12 +68,18 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
 <div id="prompt" class="fx p"><kbd>F</kbd> Enter Car</div>
 
 <div id="br" class="fx p">
- <div><div><span id="speed">0</span> <span style="color:var(--mute)">KM/H</span></div><div id="bar"><div id="barf"></div></div></div>
+ <div id="ring"><div><span id="speed">0</span><small>KM/H</small></div></div>
  <div style="text-align:center"><div id="gear">P</div><div id="surf" style="font-size:10px;color:var(--mute);margin-top:4px">ASPHALT</div></div>
 </div>
 
+<canvas id="map" class="p" width="132" height="132"></canvas>
+<div id="garage" class="p"></div>
+<div id="start"><div class="p" style="max-width:430px;text-align:center;padding:24px"><h1>HORIZON DRIVE</h1>
+ <p>An endless road with 5 vehicles: sports car, pickup, bus, ATV and motorbike.<br>Open the <b>Garage</b> (<kbd>G</kbd> or keys <kbd>1</kbd>-<kbd>5</kbd>) to switch any time.</p>
+ <button class="b g" id="go" style="font-size:15px;padding:12px 30px;margin-top:6px">▶ Start driving</button></div></div>
+
 <div id="bl" class="fx p">
- <div id="helpDrive"><kbd>W</kbd><kbd>S</kbd> gas / reverse &nbsp; <kbd>A</kbd><kbd>D</kbd> steer<br><kbd>Space</kbd> handbrake &nbsp; <kbd>H</kbd> horn<br><kbd>F</kbd> exit &nbsp; <kbd>C</kbd> cam &nbsp; <kbd>T</kbd> weather &nbsp; <kbd>R</kbd> recover</div>
+ <div id="helpDrive"><kbd>W</kbd><kbd>S</kbd> gas / reverse &nbsp; <kbd>A</kbd><kbd>D</kbd> steer<br><kbd>Space</kbd> handbrake &nbsp; <kbd>H</kbd> horn<br><kbd>G</kbd> garage &nbsp; <kbd>1</kbd>-<kbd>5</kbd> vehicle<br><kbd>F</kbd> exit &nbsp; <kbd>C</kbd> cam &nbsp; <kbd>T</kbd> weather &nbsp; <kbd>R</kbd> recover</div>
  <div id="helpWalk" style="display:none"><kbd>WASD</kbd> walk &nbsp; <kbd>Shift</kbd> sprint &nbsp; <kbd>Space</kbd> jump<br>Drag mouse to look around<br><kbd>F</kbd> enter car (stand close) &nbsp; <kbd>R</kbd> recover</div>
 </div>
 
@@ -237,64 +259,89 @@ class Chunks {
   }
 }
 
-/* ---------- car ---------- */
-class Car {
-  constructor(scene, world, groundMat) {
-    this.world = world; this.maxForce = 8000; this.maxBrake = 140; this.maxSteer = .52; this.steer = 0; this.spin = 0; this.dir = 1;
-    const chMat = new CANNON.Material('chassis');
-    this.body = new CANNON.Body({ mass: 1400, material: chMat, angularDamping: .45, linearDamping: .03 });
-    this.body.addShape(new CANNON.Box(new CANNON.Vec3(.95, .42, 2.15)), new CANNON.Vec3(0, .22, 0));
-    // small spheres under the corners so the body can touch terrain if the suspension bottoms out
-    [[-.8, -.05, -1.7], [.8, -.05, -1.7], [-.8, -.05, 1.7], [.8, -.05, 1.7]].forEach(p => this.body.addShape(new CANNON.Sphere(.35), new CANNON.Vec3(...p)));
-    world.addContactMaterial(new CANNON.ContactMaterial(chMat, groundMat, { friction: .05, restitution: .05 }));
+/* ---------- vehicles ---------- */
+let DIR = null; // which sign of engine force pushes a vehicle forward (found by experiment once)
+const SPECS = [
+ { id:'sport', name:'Sports Car', icon:'🏎️', mass:1400, half:[.95,.42,2.15], off:.22, tx:.88, fz:-1.36, rz:1.32, r:.4, wd:.28, force:8000, brake:140, steer:.52, max:195, rest:.36, trav:.3, slip:4.8, stab:0, pitch:1, camH:2.75, camD:6.8, hood:[0,1.08,-.35], seat:[-.36,.46,.08], lx:.66, ly:.22, lzf:-2.18, lzr:2.18 },
+ { id:'pickup', name:'Pickup Truck', icon:'🛻', mass:2200, half:[1,.55,2.5], off:.35, tx:.95, fz:-1.7, rz:1.6, r:.5, wd:.36, force:11000, brake:200, steer:.45, max:140, rest:.5, trav:.4, slip:4.6, stab:0, pitch:.85, camH:3.4, camD:8.2, hood:[0,1.55,-.4], seat:[-.4,.95,-.5], lx:.75, ly:.5, lzf:-2.52, lzr:2.52 },
+ { id:'bus', name:'City Bus', icon:'🚌', mass:9000, half:[1.3,1.2,5], off:.95, tx:1.1, fz:-3.4, rz:3.2, r:.6, wd:.4, force:32000, brake:700, steer:.36, max:105, rest:.5, trav:.4, slip:5, stab:0, pitch:.6, camH:5.2, camD:13, hood:[-.7,2.7,-3.6], seat:[-.7,1.45,-3.6], lx:.9, ly:.7, lzf:-5.02, lzr:5.02 },
+ { id:'atv', name:'ATV', icon:'🛺', mass:420, half:[.55,.35,.95], off:.35, tx:.58, fz:-.8, rz:.75, r:.38, wd:.3, force:3400, brake:90, steer:.55, max:95, rest:.45, trav:.4, slip:4.2, stab:0, pitch:1.35, camH:2.4, camD:5, hood:[0,1.35,-.3], seat:[0,.75,.05], lx:.4, ly:.5, lzf:-1, lzr:.98 },
+ { id:'bike', name:'Motorbike', icon:'🏍️', mass:260, half:[.18,.4,.95], off:.3, tx:.07, fz:-.85, rz:.8, r:.36, wd:.14, force:1700, brake:45, steer:.6, max:175, rest:.4, trav:.3, slip:5, stab:1500, pitch:1.8, camH:2.3, camD:4.6, hood:[0,1.4,-.2], seat:[0,.6,.15], lx:0, ly:.45, lzf:-1, lzr:1 }
+];
+
+class Vehicle {
+  constructor(spec, scene, world, groundMat, onHit) {
+    const s = this.spec = spec, [hx, hy, hz] = s.half;
+    Object.assign(this, { world, max: s.max, pitch: s.pitch, camH: s.camH, camD: s.camD, half: s.half, hood: new THREE.Vector3(...s.hood), maxForce: s.force, maxBrake: s.brake, maxSteer: s.steer, stab: s.stab, steer: 0, spin: 0, dir: 1 });
+    const mat = new CANNON.Material('chassis');
+    this.body = new CANNON.Body({ mass: s.mass, material: mat, angularDamping: s.stab ? .6 : .45, linearDamping: .03 });
+    this.body.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, s.off, 0));
+    const sy = s.off - hy + .15, sr = s.id === 'bus' ? .4 : .3; // spheres under the body so it can touch the ground if the suspension bottoms out
+    [[-.85, -.8], [.85, -.8], [-.85, .8], [.85, .8]].forEach(([a, b]) => this.body.addShape(new CANNON.Sphere(sr), new CANNON.Vec3(hx * a, sy, hz * b)));
+    world.addContactMaterial(new CANNON.ContactMaterial(mat, groundMat, { friction: .05, restitution: .05 }));
+    this.body.addEventListener('collide', onHit);
+    const conn = s.off - hy + .18; this.h0 = s.rest + s.r + .3 - conn;
     this.vehicle = new CANNON.RaycastVehicle({ chassisBody: this.body, indexRightAxis: 0, indexUpAxis: 1, indexForwardAxis: 2 });
-    const wo = {
-      radius: .4, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionStiffness: 42, suspensionRestLength: .36, frictionSlip: 4.8,
-      dampingRelaxation: 2.8, dampingCompression: 4.6, maxSuspensionForce: 150000, rollInfluence: .06,
-      axleLocal: new CANNON.Vec3(1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(), maxSuspensionTravel: .3,
-      customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true
-    };
-    // 0 front-left, 1 front-right, 2 rear-left, 3 rear-right  (front of the car is -Z)
-    [[-.88, -1.36], [.88, -1.36], [-.88, 1.32], [.88, 1.32]].forEach(([x, z]) => { wo.chassisConnectionPointLocal.set(x, -.02, z); this.vehicle.addWheel(wo); });
-    this.vehicle.addToWorld(world);
+    const wo = { radius: s.r, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionStiffness: 42, suspensionRestLength: s.rest, frictionSlip: s.slip,
+      dampingRelaxation: 2.8, dampingCompression: 4.6, maxSuspensionForce: s.mass * 110, rollInfluence: s.stab ? .02 : .06,
+      axleLocal: new CANNON.Vec3(1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(), maxSuspensionTravel: s.trav,
+      customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true };
+    // 0 front-left, 1 front-right, 2 rear-left, 3 rear-right (front is -Z)
+    [[-s.tx, s.fz], [s.tx, s.fz], [-s.tx, s.rz], [s.tx, s.rz]].forEach(([x, z]) => { wo.chassisConnectionPointLocal.set(x, conn, z); this.vehicle.addWheel(wo); });
+    // keeps the motorbike upright
+    this._pre = () => { if (!this.stab) return; const u = new CANNON.Vec3(0, 1, 0); this.body.quaternion.vmult(u, u); this.body.torque.x -= u.z * this.stab; this.body.torque.z += u.x * this.stab; };
 
     this.group = new THREE.Group(); this.build(); scene.add(this.group);
     this.wheels = [];
-    const tg = new THREE.CylinderGeometry(.4, .4, .28, 20); tg.rotateZ(Math.PI / 2);
-    const rg = new THREE.CylinderGeometry(.24, .24, .29, 10); rg.rotateZ(Math.PI / 2);
+    const tg = new THREE.CylinderGeometry(s.r, s.r, s.wd, 20); tg.rotateZ(Math.PI / 2);
+    const rg = new THREE.CylinderGeometry(s.r * .6, s.r * .6, s.wd + .01, 10); rg.rotateZ(Math.PI / 2);
+    const sg = new THREE.BoxGeometry(s.wd + .02, s.r * .9, .06);
     const tm = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: .85 }), rm = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: .7, roughness: .3 });
-    const sg = new THREE.BoxGeometry(.3, .36, .06);
     for (let i = 0; i < 4; i++) {
       const g = new THREE.Group(), s2 = new THREE.Mesh(sg, tm); s2.rotation.x = Math.PI / 2;
-      g.add(new THREE.Mesh(tg, tm), new THREE.Mesh(rg, rm), new THREE.Mesh(sg, tm), s2);
-      g.children[0].castShadow = true; scene.add(g); this.wheels.push(g);
+      g.add(new THREE.Mesh(tg, tm), new THREE.Mesh(rg, rm), new THREE.Mesh(sg, tm), s2); g.children[0].castShadow = true; scene.add(g); this.wheels.push(g);
     }
-    this.calibrate();
+    this.add();
+    if (DIR === null) { this.calibrate(); DIR = this.dir; } else this.dir = DIR;
+    this.reset(0);
   }
+  add() { this.vehicle.addToWorld(this.world); this.world.addEventListener('preStep', this._pre); this.group.visible = true; this.wheels.forEach(w => w.visible = true); }
+  remove() { this.vehicle.removeFromWorld(this.world); this.world.removeEventListener('preStep', this._pre); this.group.visible = false; this.wheels.forEach(w => w.visible = false); }
   build() {
-    const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, ...o });
-    const paint = M(0x0ea5e9, { metalness: .45, roughness: .28 }), dark = M(0x1e293b, { roughness: .7 });
-    const glass = M(0x0f172a, { metalness: .75, roughness: .15, transparent: true, opacity: .7 });
-    this.tail = new THREE.MeshBasicMaterial({ color: 0x991b1b });
-    const add = (geo, mat, x, y, z, shadow) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !!shadow; this.group.add(m); return m; };
-    add(new THREE.BoxGeometry(1.94, .56, 4.36), paint, 0, .16, 0, true);
-    add(new THREE.BoxGeometry(1.56, .52, 2.15), glass, 0, .66, .18, true);
-    add(new THREE.BoxGeometry(1.52, .08, 1.65), paint, 0, .93, .22, true);
-    add(new THREE.BoxGeometry(1.98, .24, .25), dark, 0, -.02, -2.15);
-    add(new THREE.BoxGeometry(1.98, .24, .25), dark, 0, -.02, 2.15);
-    const hl = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    [-.66, .66].forEach(x => { add(new THREE.BoxGeometry(.36, .14, .08), hl, x, .22, -2.18); add(new THREE.BoxGeometry(.42, .14, .08), this.tail, x, .26, 2.18); });
-    this.lights = [-.65, .65].map(x => {
-      const s = new THREE.SpotLight(0xfffbeb, 0, 60, Math.PI * .22, .45, 1.1);
-      s.position.set(x, .38, -2.1); s.target.position.set(x, -.5, -18); this.group.add(s, s.target); return s;
+    const s = this.spec, g = this.group, M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .6, ...o });
+    const A = (w, h, l, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
+    const glass = M(0x0f172a, { metalness: .7, roughness: .15, transparent: true, opacity: .7 }), dark = M(0x1e293b);
+    this.tail = new THREE.MeshBasicMaterial({ color: 0x991b1b }); const hl = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    if (s.id === 'sport') {
+      const p = M(0x0ea5e9, { metalness: .45, roughness: .28 });
+      A(1.94, .56, 4.36, p, 0, .16, 0); A(1.56, .52, 2.15, glass, 0, .66, .18); A(1.52, .08, 1.65, p, 0, .93, .22); A(1.98, .24, .25, dark, 0, -.02, -2.15); A(1.98, .24, .25, dark, 0, -.02, 2.15);
+    } else if (s.id === 'pickup') {
+      const p = M(0xdc2626, { metalness: .4, roughness: .35 });
+      A(2, .8, 5, p, 0, .15, 0); A(1.9, .75, 1.9, glass, 0, .95, -.6); A(1.8, .08, 1.6, p, 0, 1.36, -.6); A(1.9, .1, 2.1, dark, 0, .58, 1.4);
+      A(.1, .4, 2.1, p, -.95, .8, 1.4); A(.1, .4, 2.1, p, .95, .8, 1.4); A(1.9, .4, .1, p, 0, .8, 2.45); A(2.1, .3, .25, dark, 0, -.1, -2.55); A(2.1, .3, .25, dark, 0, -.1, 2.55);
+    } else if (s.id === 'bus') {
+      const y = M(0xfacc15, { roughness: .4 });
+      A(2.6, 2.2, 10, y, 0, .95, 0); A(2.64, .8, 8.8, glass, 0, 1.4, .2); A(2.62, .2, 10.02, dark, 0, .45, 0); A(2.2, 1, .06, glass, 0, 1.3, -5.02); A(2.4, .1, 9.6, M(0xe5e7eb), 0, 2.08, 0); A(2.7, .3, .25, dark, 0, -.05, -5.05); A(2.7, .3, .25, dark, 0, -.05, 5.05);
+    } else if (s.id === 'atv') {
+      const p = M(0x16a34a, { roughness: .5 });
+      A(1, .35, 1.7, p, 0, .3, 0); A(.5, .15, .8, dark, 0, .55, .2); A(.9, .08, .08, dark, 0, .85, -.55); A(.08, .5, .08, dark, 0, .6, -.55);
+      [-.62, .62].forEach(x => { A(.28, .12, .8, p, x, .35, -.8); A(.28, .12, .8, p, x, .35, .75); }); A(.8, .06, .5, dark, 0, .5, -.95);
+    } else {
+      const p = M(0x7c3aed, { metalness: .5, roughness: .3 });
+      A(.14, .28, 1.4, p, 0, .35, 0); A(.28, .22, .5, M(0xef4444, { metalness: .5 }), 0, .62, -.25); A(.26, .1, .6, dark, 0, .55, .3);
+      A(.7, .06, .06, dark, 0, .95, -.6); A(.06, .55, .06, dark, 0, .6, -.65); A(.08, .08, .7, M(0x94a3b8, { metalness: .8 }), .16, .25, .45);
+    }
+    this.lights = [];
+    (s.lx > 0 ? [-s.lx, s.lx] : [0]).forEach(x => {
+      A(.34, .14, .08, hl, x, s.ly, s.lzf); A(.4, .14, .08, this.tail, x, s.ly, s.lzr);
+      const sp = new THREE.SpotLight(0xfffbeb, 0, 60, Math.PI * .22, .45, 1.1); sp.position.set(x, s.ly + .15, s.lzf + .1); sp.target.position.set(x, -.5, -18); g.add(sp, sp.target); this.lights.push(sp);
     });
-    // driver
-    this.driver = new THREE.Group(); this.driver.position.set(-.36, .46, .08);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(.34, .32, .22), M(0xf97316)), h = new THREE.Mesh(new THREE.BoxGeometry(.22, .22, .22), M(0xfde68a));
-    h.position.y = .28; this.driver.add(t, h); this.group.add(this.driver);
+    this.driver = new THREE.Group(); this.driver.position.set(...s.seat);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(.34, .36, .22), M(0xf97316)), h = new THREE.Mesh(new THREE.BoxGeometry(.22, .22, .22), M(0xfde68a)); h.position.y = .3;
+    this.driver.add(t, h); g.add(this.driver);
   }
   forward() { const f = new CANNON.Vec3(0, 0, -1); this.body.quaternion.vmult(f, f); return f; }
-  // Works out by experiment which sign of engine force pushes the car toward its front (-Z). No guessing.
+  // finds by experiment which engine-force sign drives forward, so it can never be backwards
   calibrate() {
     this.reset(0);
     for (let w = 0; w < 4; w++) { this.vehicle.setBrake(60, w); this.vehicle.applyEngineForce(0, w); }
@@ -304,33 +351,33 @@ class Car {
     const v = this.body.velocity.dot(this.forward());
     this.dir = Math.abs(v) < .05 ? 1 : (v > 0 ? 1 : -1);
     for (let w = 0; w < 4; w++) this.vehicle.applyEngineForce(0, w);
-    this.reset(0);
   }
   reset(z = null) {
     const zz = z !== null ? z : this.body.position.z, d = W.dir(zz);
     this.body.velocity.set(0, 0, 0); this.body.angularVelocity.set(0, 0, 0);
-    this.body.position.set(W.rx(zz), W.ry(zz) + 1.05, zz);
-    this.body.quaternion.setFromEuler(0, Math.atan2(-d.x, -d.z), 0);
-    this.steer = 0;
+    this.body.position.set(W.rx(zz), W.ry(zz) + this.h0, zz); this.body.quaternion.setFromEuler(0, Math.atan2(-d.x, -d.z), 0); this.steer = 0;
+  }
+  place(p, yaw) {
+    this.body.velocity.set(0, 0, 0); this.body.angularVelocity.set(0, 0, 0);
+    this.body.position.set(p.x, Math.max(p.y + .4, W.h(p.x, p.z) + this.h0), p.z); this.body.quaternion.setFromEuler(0, yaw, 0); this.steer = 0;
   }
   exitPos(chunks) {
-    const p = this.body.position, q = new THREE.Quaternion(this.body.quaternion.x, this.body.quaternion.y, this.body.quaternion.z, this.body.quaternion.w);
-    const tries = [[-2.1, 0], [2.1, 0], [-2.4, -1.2], [2.4, -1.2], [0, 3.2]];
-    for (const [ox, oz] of tries) {
+    const p = this.body.position, q = new THREE.Quaternion(this.body.quaternion.x, this.body.quaternion.y, this.body.quaternion.z, this.body.quaternion.w), hx = this.half[0], hz = this.half[2];
+    for (const [ox, oz] of [[-(hx + 1.1), 0], [hx + 1.1, 0], [-(hx + 1.4), -1.2], [hx + 1.4, -1.2], [0, hz + 1.2]]) {
       const o = new THREE.Vector3(ox, 0, oz).applyQuaternion(q), x = p.x + o.x, z = p.z + o.z;
       if (chunks.clear(x, z, .85)) return new THREE.Vector3(x, W.h(x, z), z);
     }
-    return new THREE.Vector3(p.x - 2.2, W.h(p.x - 2.2, p.z), p.z);
+    return new THREE.Vector3(p.x - hx - 1.2, W.h(p.x - hx - 1.2, p.z), p.z);
   }
   update(dt, input, driving) {
-    const vf = this.body.velocity.dot(this.forward()), kmh = Math.abs(vf) * 3.6;
+    const vf = this.body.velocity.dot(this.forward()), kmh = Math.abs(vf) * 3.6, sp = this.spec;
     let eng = 0, brake = 0, hand = false;
     if (driving) {
-      const sf = Math.max(.32, 1 - kmh / 210);
+      const sf = Math.max(.32, 1 - kmh / (this.max * 1.1));
       this.steer += (((input.left - input.right) * this.maxSteer * sf) - this.steer) * Math.min(1, dt * 10); // + = left
       hand = input.brake;
-      if (input.forward) { if (vf < -1) brake = this.maxBrake; else eng = this.dir * this.maxForce * Math.max(.1, 1 - kmh / 195); }
-      else if (input.backward) { if (vf > 1) brake = this.maxBrake; else eng = -this.dir * this.maxForce * .65 * Math.max(.1, 1 - kmh / 65); }
+      if (input.forward) { if (vf < -1) brake = this.maxBrake; else eng = this.dir * this.maxForce * Math.max(.1, 1 - kmh / this.max); }
+      else if (input.backward) { if (vf > 1) brake = this.maxBrake; else eng = -this.dir * this.maxForce * .65 * Math.max(.1, 1 - kmh / (this.max * .33)); }
       else brake = 6;
     } else { this.steer += (0 - this.steer) * Math.min(1, dt * 8); brake = this.maxBrake * 1.2; }
 
@@ -340,34 +387,25 @@ class Car {
     for (let i = 0; i < 4; i++) {
       this.vehicle.applyEngineForce(eng * share[i], i);
       this.vehicle.setBrake(i > 1 && hand ? this.maxBrake * 1.5 : brake, i);
-      if (i > 1) this.vehicle.wheelInfos[i].frictionSlip = hand ? 1.6 : 4.8; // rear wheels slide with handbrake
+      if (i > 1) this.vehicle.wheelInfos[i].frictionSlip = hand ? sp.slip * .33 : sp.slip;
     }
-
-    // safety: fell under the ground -> put back on the road
     if (this.body.position.y < W.h(this.body.position.x, this.body.position.z) - 2) this.reset();
 
     const bp = this.body.position, bq = this.body.quaternion;
     this.group.position.set(bp.x, bp.y, bp.z); this.group.quaternion.set(bq.x, bq.y, bq.z, bq.w);
-    this.spin -= vf * dt / .4; // wheels roll the right way for the direction we are moving
+    this.spin -= vf * dt / sp.r;
     const sq = new THREE.Quaternion(), rq = new THREE.Quaternion();
     for (let i = 0; i < 4; i++) {
       this.vehicle.updateWheelTransform(i);
       const t = this.vehicle.wheelInfos[i].worldTransform, m = this.wheels[i];
-      m.position.set(t.position.x, t.position.y, t.position.z);
-      m.quaternion.copy(this.group.quaternion);
+      m.position.set(t.position.x, t.position.y, t.position.z); m.quaternion.copy(this.group.quaternion);
       if (i < 2) m.quaternion.multiply(sq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.steer));
       m.quaternion.multiply(rq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.spin));
     }
-
     const right = new CANNON.Vec3(1, 0, 0); this.body.quaternion.vmult(right, right);
-    const lateral = Math.abs(this.body.velocity.dot(right));
-    let gear = 'P';
-    if (driving) gear = vf > .7 ? String(Math.min(6, Math.floor(kmh / 28) + 1)) : vf < -.7 ? 'R' : 'N';
-    return {
-      kmh, gear, lateral, hand,
-      onRoad: Math.abs(bp.x - W.rx(bp.z)) <= CFG.ROAD * .55,
-      throttle: Math.min(1, Math.abs(eng) / this.maxForce + (kmh % 30) / 45)
-    };
+    let gear = 'P'; if (driving) gear = vf > .7 ? String(Math.min(6, Math.floor(kmh / (this.max / 6.5)) + 1)) : vf < -.7 ? 'R' : 'N';
+    return { kmh, gear, hand, lateral: Math.abs(this.body.velocity.dot(right)), onRoad: Math.abs(bp.x - W.rx(bp.z)) <= CFG.ROAD * .55,
+      throttle: Math.min(1, Math.abs(eng) / this.maxForce + (kmh % 30) / 45) };
   }
 }
 
@@ -445,17 +483,17 @@ class Cam {
   label(driving) { return driving ? ['Chase Cam', 'Hood Cam'][this.dMode] : ['Follow Cam', 'Close Cam'][this.wMode]; }
   cycle(driving) { if (driving) this.dMode = (this.dMode + 1) % 2; else this.wMode = (this.wMode + 1) % 2; return this.label(driving); }
   fov(target, dt) { if (Math.abs(this.cam.fov - target) > .05) { this.cam.fov += (target - this.cam.fov) * Math.min(1, dt * 5); this.cam.updateProjectionMatrix(); } }
-  driving(dt, car, kmh) {
-    const p = car.position, q = car.quaternion;
+  driving(dt, v, kmh) {
+    const car = v.group, p = car.position, q = car.quaternion;
     if (this.dMode === 0) {
-      const tp = new THREE.Vector3(0, 2.75, 6.8 + Math.min(1.6, kmh * .01)).applyQuaternion(q).add(p);
+      const tp = new THREE.Vector3(0, v.camH, v.camD + Math.min(1.6, kmh * .01)).applyQuaternion(q).add(p);
       tp.y = Math.max(tp.y, W.h(tp.x, tp.z) + 1.1);
       const tl = new THREE.Vector3(0, 1.15, -8).applyQuaternion(q).add(p);
       this.pos.lerp(tp, 1 - Math.exp(-dt * 9)); this.look.lerp(tl, 1 - Math.exp(-dt * 15));
       this.cam.position.copy(this.pos); this.cam.lookAt(this.look);
     } else {
-      this.cam.position.copy(p).add(new THREE.Vector3(0, 1.08, -.35).applyQuaternion(q));
-      this.cam.lookAt(p.clone().add(new THREE.Vector3(0, .98, -14).applyQuaternion(q)));
+      this.cam.position.copy(p).add(v.hood.clone().applyQuaternion(q));
+      this.cam.lookAt(p.clone().add(new THREE.Vector3(0, v.hood.y - .1, -14).applyQuaternion(q)));
     }
     this.fov(60 + Math.min(14, kmh * .085), dt);
   }
@@ -523,7 +561,7 @@ class Sound {
     if (s.driving) {
       const gearIdx = Math.min(5, Math.floor(s.kmh / 32)), within = Math.min(1, (s.kmh - gearIdx * 32) / 32);
       const rpm = s.kmh < 1 ? 0 : within * .85 + .1;
-      const base = 38 + rpm * 85 + s.throttle * 16;
+      const base = (38 + rpm * 85 + s.throttle * 16) * (s.pitch || 1);
       this.o1.frequency.setTargetAtTime(base, c.currentTime, .05); this.o2.frequency.setTargetAtTime(base * 2, c.currentTime, .05);
       this.set(this.lp.frequency, 350 + rpm * 900 + s.throttle * 500); this.set(this.engGain.gain, .1 + s.throttle * .11);
     } else this.set(this.engGain.gain, 0, .15);
@@ -570,12 +608,13 @@ function start() {
 
   const world = new CANNON.World(); world.gravity.set(0, -20, 0); world.broadphase = new CANNON.SAPBroadphase(world); world.allowSleep = false;
   const chunks = new Chunks(scene, world); chunks.update(new THREE.Vector3(0, 0, 0), Infinity);
-  const car = new Car(scene, world, chunks.groundMat);
+  const sound = new Sound(); let car = null; const vehicles = [];
+  const onHit = e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 3) sound.crash(v); };
+  const makeVehicle = i => vehicles[i] || (vehicles[i] = new Vehicle(SPECS[i], scene, world, chunks.groundMat, onHit));
+  car = makeVehicle(0);
   const walker = new Walker(scene, world, chunks.groundMat);
   const cam = new Cam(camera, canvas);
   const env = new Env(scene, sun, hemi); env.apply(car);
-  const sound = new Sound();
-  car.body.addEventListener('collide', e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 3) sound.crash(v); });
 
   let mode = 'DRIVING';
   const input = { forward: 0, backward: 0, left: 0, right: 0, brake: false, jump: false, sprint: false };
@@ -592,7 +631,7 @@ function start() {
   let tt; const toast = m => { $('toastText').textContent = m; $('toast').style.opacity = 1; clearTimeout(tt); tt = setTimeout(() => $('toast').style.opacity = 0, 2200); };
   const refreshUI = () => {
     const d = mode === 'DRIVING';
-    $('mode').textContent = mode; $('mode').style.color = d ? '#38bdf8' : '#fbbf24';
+    $('mode').textContent = mode + ' · ' + car.spec.name; $('mode').style.color = d ? '#38bdf8' : '#fbbf24';
     $('bEnter').textContent = d ? 'Exit Car [F]' : 'Enter Car [F]';
     $('helpDrive').style.display = d ? '' : 'none'; $('helpWalk').style.display = d ? 'none' : '';
     $('bCam').textContent = cam.label(d) + ' [C]';
@@ -616,6 +655,29 @@ function start() {
   const recover = () => { if (mode === 'DRIVING') { car.reset(); toast('Car recovered onto road'); } else { walker.reset(); toast('Player recovered onto road'); } };
   const mute = () => { sound.init(); const on = sound.toggle(); $('bSound').textContent = 'Sound: ' + (on ? 'On' : 'Off') + ' [M]'; };
 
+  const ring = v => $('ring').style.setProperty('--p', Math.round(Math.min(1, v) * 100) + '%');
+  const garage = $('garage');
+  SPECS.forEach((sp, i) => { const b = document.createElement('button'); b.className = 'gc'; b.innerHTML = `<span class="ic">${sp.icon}</span><b>${sp.name}</b><small>${sp.max} km/h · key ${i + 1}</small>`; b.onclick = () => swapVehicle(i); garage.appendChild(b); });
+  const markGarage = () => [...garage.children].forEach((b, i) => b.classList.toggle('on', vehicles[i] === car));
+  function swapVehicle(i) {
+    if (vehicles[i] === car) { garage.classList.remove('open'); return; }
+    const p = car.body.position, pos = { x: p.x, y: p.y, z: p.z }, yaw = new THREE.Euler().setFromQuaternion(car.group.quaternion, 'YXZ').y;
+    car.remove(); car = makeVehicle(i); car.place(pos, yaw); car.driver.visible = mode === 'DRIVING'; env.apply(car);
+    garage.classList.remove('open'); markGarage(); refreshUI(); sound.init(); sound.door(); toast('Switched to ' + car.spec.name);
+  }
+  $('bGarage').onclick = () => garage.classList.toggle('open');
+  $('go').onclick = () => { $('start').style.display = 'none'; sound.init(); canvas.focus(); };
+  const mc = $('map').getContext('2d'); let mf = 0;
+  function drawMap(ap, driving) {
+    if (++mf % 3) return;
+    const yaw = driving ? new THREE.Euler().setFromQuaternion(car.group.quaternion, 'YXZ').y : cam.yaw, sn = Math.sin(yaw), cs = Math.cos(yaw), cx = 66, cy = 78;
+    const P = (x, z) => { const dx = x - ap.x, dz = z - ap.z; return [cx + (dx * cs - dz * sn) * .45, cy + (dx * sn + dz * cs) * .45]; };
+    mc.clearRect(0, 0, 132, 132); mc.lineCap = mc.lineJoin = 'round'; mc.beginPath();
+    for (let z = ap.z - 150; z <= ap.z + 150; z += 10) { const [x, y] = P(W.rx(z), z); z === ap.z - 150 ? mc.moveTo(x, y) : mc.lineTo(x, y); }
+    mc.strokeStyle = '#64748b'; mc.lineWidth = 6; mc.stroke(); mc.strokeStyle = '#fbbf24'; mc.lineWidth = 1; mc.stroke();
+    if (!driving) { const b = car.body.position, [x, y] = P(b.x, b.z); mc.fillStyle = '#34d399'; mc.fillRect(x - 3, y - 3, 6, 6); }
+    mc.fillStyle = '#38bdf8'; mc.beginPath(); mc.moveTo(cx, cy - 8); mc.lineTo(cx - 5, cy + 6); mc.lineTo(cx + 5, cy + 6); mc.closePath(); mc.fill();
+  }
   $('bEnter').onclick = toggleVehicle; $('bCam').onclick = camSwitch; $('bWeather').onclick = weather; $('bReset').onclick = recover; $('bSound').onclick = mute;
   $('tAct').onclick = toggleVehicle;
 
@@ -627,6 +689,8 @@ function start() {
     if (e.code === 'KeyF' || e.code === 'KeyE') toggleVehicle();
     if (e.code === 'KeyC') camSwitch(); if (e.code === 'KeyT') weather(); if (e.code === 'KeyR') recover(); if (e.code === 'KeyM') mute();
     if (e.code === 'KeyH' && mode === 'DRIVING') sound.horn();
+    if (e.code === 'KeyG') $('garage').classList.toggle('open');
+    if (/^Digit[1-9]$/.test(e.code) && +e.code[5] <= SPECS.length) swapVehicle(+e.code[5] - 1);
     if (e.code === 'Space' && mode === 'WALKING' && walker.grounded) sound.jump();
   });
   addEventListener('keyup', e => { keys[e.code] = false; sync(); });
@@ -644,7 +708,7 @@ function start() {
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
   let total = 0, last = new THREE.Vector3(car.body.position.x, car.body.position.y, car.body.position.z), lastT = performance.now(), lastStep = 0;
-  refreshUI(); canvas.focus();
+  refreshUI(); markGarage(); $('go').focus();
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -661,21 +725,22 @@ function start() {
     sun.position.set(ap.x + 45, ap.y + 65, ap.z + 35); sun.target.position.set(ap.x, ap.y, ap.z);
 
     if (driving) {
-      cam.driving(dt, car.group, ct.kmh);
+      cam.driving(dt, car, ct.kmh);
       $('prompt').style.display = 'none';
-      $('speed').textContent = Math.round(ct.kmh); $('barf').style.width = Math.round(ct.throttle * 100) + '%';
+      $('speed').textContent = Math.round(ct.kmh); ring(ct.kmh / car.max);
       $('gear').textContent = ct.gear; $('surf').textContent = ct.onRoad ? 'ASPHALT' : 'OFF-ROAD';
-      sound.update({ driving: true, kmh: ct.kmh, throttle: ct.throttle, lateral: ct.lateral, hand: ct.hand, onRoad: ct.onRoad });
+      sound.update({ driving: true, pitch: car.pitch, kmh: ct.kmh, throttle: ct.throttle, lateral: ct.lateral, hand: ct.hand, onRoad: ct.onRoad });
     } else {
       cam.walking(dt, walker.mesh);
       const near = Math.hypot(ap.x - car.body.position.x, ap.y - car.body.position.y, ap.z - car.body.position.z) <= 4.5;
       $('prompt').style.display = near ? 'block' : 'none';
-      $('speed').textContent = Math.round(wt.kmh); $('barf').style.width = Math.round(wt.load * 100) + '%';
+      $('speed').textContent = Math.round(wt.kmh); ring(wt.load);
       $('gear').textContent = wt.stance; $('surf').textContent = wt.onRoad ? 'ASPHALT' : 'TERRAIN';
       const si = Math.floor(walker.cycle / Math.PI);
       if (wt.moving && si !== lastStep) { sound.step(wt.onRoad); } lastStep = si;
       sound.update({ driving: false, kmh: wt.kmh * .5, throttle: 0, lateral: 0, hand: false, onRoad: wt.onRoad });
     }
+    drawMap(av, driving);
     $('dist').textContent = (total / 1000).toFixed(2) + ' km'; $('alt').textContent = Math.round(ap.y) + ' m';
     renderer.render(scene, camera);
   }
