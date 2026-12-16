@@ -32,9 +32,7 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
 @media (pointer:coarse){#touch{display:flex}#bl{display:none}}
 #touch button{position:fixed;width:58px;height:58px;font-size:12px;font-weight:700;z-index:6}
 
-#ring{--p:0%;width:96px;height:96px;border-radius:50%;position:relative;display:flex;align-items:center;justify-content:center;background:conic-gradient(from 225deg,#38bdf8,#34d399 calc(var(--p)*.5),#fbbf24 calc(var(--p)*.75),#f43f5e 0) }
-#ring{-webkit-mask:none}
-#ring::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 225deg,transparent calc(var(--p)*.75),rgba(13,19,31,.92) 0 75%,transparent 0)}
+#ring{--p:0%;width:96px;height:96px;border-radius:50%;position:relative;display:flex;align-items:center;justify-content:center;background:conic-gradient(from 225deg,#38bdf8 0,#34d399 35%,#fbbf24 70%,#f43f5e var(--p),#1e293b var(--p) 100%)}
 #ring::before{content:"";position:absolute;inset:8px;border-radius:50%;background:#0d131f;z-index:1}
 #ring>div{position:relative;z-index:2;text-align:center;line-height:1}
 #ring #speed{font-size:28px}#ring small{display:block;font-size:9px;color:var(--mute);margin-top:3px}
