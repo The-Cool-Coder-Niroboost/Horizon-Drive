@@ -32,7 +32,9 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
 @media (pointer:coarse){#touch{display:flex}#bl{display:none}}
 #touch button{position:fixed;width:58px;height:58px;font-size:12px;font-weight:700;z-index:6}
 
-#ring{--p:0%;width:96px;height:96px;border-radius:50%;position:relative;display:flex;align-items:center;justify-content:center;background:conic-gradient(from 225deg,#38bdf8 0,#34d399 35%,#fbbf24 70%,#f43f5e var(--p),#1e293b var(--p) 100%)}
+#ring{--p:0%;width:96px;height:96px;border-radius:50%;position:relative;display:flex;align-items:center;justify-content:center;background:conic-gradient(from 225deg,#38bdf8,#34d399 calc(var(--p)*.5),#fbbf24 calc(var(--p)*.75),#f43f5e 0) }
+#ring{-webkit-mask:none}
+#ring::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 225deg,transparent calc(var(--p)*.75),rgba(13,19,31,.92) 0 75%,transparent 0)}
 #ring::before{content:"";position:absolute;inset:8px;border-radius:50%;background:#0d131f;z-index:1}
 #ring>div{position:relative;z-index:2;text-align:center;line-height:1}
 #ring #speed{font-size:28px}#ring small{display:block;font-size:9px;color:var(--mute);margin-top:3px}
@@ -44,6 +46,27 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
 .gc .ic{font-size:28px;display:block}.gc b{font-size:12px;display:block;margin-top:2px}.gc small{font-size:10px;color:var(--mute)}
 #start{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(9,13,22,.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:16px}
 #start h1{margin:0 0 6px;font-size:26px;letter-spacing:.12em}#start p{color:var(--mute);line-height:1.6;font-size:13px}
+
+:root{color-scheme:dark;--ok:#34d399}
+.p{border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.35);background:linear-gradient(180deg,rgba(26,36,54,.84),rgba(12,18,30,.84))}
+button{font-family:inherit}
+.b{border-radius:999px;font-weight:600;padding:8px 13px;transition:background .15s,transform .1s,border-color .15s}
+.b:active{transform:scale(.96)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+kbd{display:inline-block;min-width:22px;text-align:center;border:1px solid rgba(255,255,255,.2);border-bottom-width:3px;background:rgba(255,255,255,.1);border-radius:6px;padding:1px 6px;font-size:11px;transition:all .06s}
+kbd.down{background:var(--accent);color:#04121c;border-color:#bae6fd;border-bottom-width:1px;transform:translateY(2px)}
+#tl b{letter-spacing:.14em}
+#toast{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 175px);font-weight:600;font-size:13px}
+#tr{max-width:min(70vw,640px)}
+#tut{display:none;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);width:min(430px,calc(100vw - 20px));z-index:12;padding:14px 16px;border-color:rgba(56,189,248,.5)}
+#tut.on{display:block}#tut.ok{border-color:var(--ok);box-shadow:0 0 0 2px rgba(52,211,153,.35),0 8px 28px rgba(0,0,0,.35)}
+#tut h3{margin:6px 0 4px;font-size:17px}#tut p{margin:0 0 10px;color:var(--mute);font-size:13px;line-height:1.5}
+.tutHead{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.1em;color:var(--accent);font-weight:700}
+.tutKeys{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.tutKeys kbd{font-size:15px;padding:6px 12px;min-width:46px}
+.tutBar{height:6px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden}.tutBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#34d399);transition:width .15s}
+.dots{display:flex;gap:5px;margin-top:10px}.dots s{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.14)}.dots s.d{background:var(--ok)}.dots s.c{background:var(--accent)}
+@media(max-width:1100px){#tut{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 130px)}}
+#start .b{display:block;width:100%;margin-top:10px;padding:12px 20px;font-size:14px}
 </style>
 </head>
 <body>
@@ -54,6 +77,8 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
  <span style="color:var(--mute)">Travelled</span> <b id="dist">0.00 km</b> &nbsp; <span style="color:var(--mute)">Alt</span> <b id="alt">0 m</b></div>
 
 <div id="tr" class="fx">
+ <button class="b" id="bTut">🎓 Tutorial</button>
+ <button class="b" id="bHelp">⌨ Controls</button>
  <button class="b" id="bGarage">🚗 Garage [G]</button>
  <button class="b g" id="bEnter">Exit Car [F]</button>
  <button class="b" id="bCam">Chase Cam [C]</button>
@@ -74,12 +99,16 @@ kbd{font-family:ui-monospace,monospace;background:rgba(255,255,255,.12);border-r
 <div id="garage" class="p"></div>
 <div id="start"><div class="p" style="max-width:430px;text-align:center;padding:24px"><h1>HORIZON DRIVE</h1>
  <p>An endless road with 5 vehicles: sports car, pickup, bus, ATV and motorbike.<br>Open the <b>Garage</b> (<kbd>G</kbd> or keys <kbd>1</kbd>-<kbd>5</kbd>) to switch any time.</p>
- <button class="b g" id="go" style="font-size:15px;padding:12px 30px;margin-top:6px">▶ Start driving</button></div></div>
+ <button class="b g" id="goTut">🎓 Start driving tutorial (recommended)</button>
+ <button class="b" id="go">Skip to free roam</button></div></div>
 
 <div id="bl" class="fx p">
  <div id="helpDrive"><kbd>W</kbd><kbd>S</kbd> gas / reverse &nbsp; <kbd>A</kbd><kbd>D</kbd> steer<br><kbd>Space</kbd> handbrake &nbsp; <kbd>H</kbd> horn<br><kbd>G</kbd> garage &nbsp; <kbd>1</kbd>-<kbd>5</kbd> vehicle<br><kbd>F</kbd> exit &nbsp; <kbd>C</kbd> cam &nbsp; <kbd>T</kbd> weather &nbsp; <kbd>R</kbd> recover</div>
  <div id="helpWalk" style="display:none"><kbd>WASD</kbd> walk &nbsp; <kbd>Shift</kbd> sprint &nbsp; <kbd>Space</kbd> jump<br>Drag mouse to look around<br><kbd>F</kbd> enter car (stand close) &nbsp; <kbd>R</kbd> recover</div>
 </div>
+
+<div id="tut" class="fx p"><div class="tutHead"><span id="tutStep"></span><button class="b" id="tutSkip" style="padding:3px 10px;font-size:11px">Skip</button></div>
+ <h3 id="tutTitle"></h3><p id="tutText"></p><div class="tutKeys" id="tutKeys"></div><div class="tutBar"><i id="tutFill"></i></div><div class="dots" id="tutDots"></div></div>
 
 <div id="touch">
  <button class="b" id="tLeft"  style="left:10px;bottom:20px">◀</button>
@@ -147,7 +176,7 @@ class Chunks {
     this.scene = scene; this.world = world; this.map = new Map(); this.obstacles = [];
     this.groundMat = new CANNON.Material('ground');
     this.terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, flatShading: true });
-    this.roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
     this.trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: .9 });
     this.leafA = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, flatShading: true });
     this.leafB = new THREE.MeshStandardMaterial({ color: 0x40916c, flatShading: true });
@@ -187,10 +216,12 @@ class Chunks {
     body.addShape(new CANNON.Trimesh(Array.from(pa.array), Array.from(geo.index.array)));
     this.world.addBody(body); bodies.push(body);
 
+    // road (only if the road passes through this chunk)
     let hasRoad = false;
-    for (let i = 0; i <= 4; i++) { const x = W.rx(sz + S * i / 4); if (x > sx - 12 && x < sx + S + 12) hasRoad = true; }
+    for (let i = 0; i <= 20; i++) { const x = W.rx(sz + S * i / 20); if (x > sx - 12 && x < sx + S + 12) hasRoad = true; }
     if (hasRoad) geos.push(this.road(group, sz, sz + S));
 
+    // scenery
     for (let i = 0; i < 14; i++) {
       const rx = hash(cx * 31 + i, cz * 17), rz = hash(cx * 13, cz * 43 + i), rt = hash(cx + i * 7, cz - i * 3);
       const wx = sx + rx * S, wz = sz + rz * S;
@@ -219,30 +250,27 @@ class Chunks {
     this.scene.add(group);
     this.map.set(key, { group, bodies, geos, obs });
   }
+  // One watertight strip mesh: asphalt, edge lines and centre dashes are separate, NON-overlapping strips
+  // that share exact vertex positions, wound counter-clockwise (facing up).
   road(group, z0, z1) {
-    const slices = 20, hw = CFG.ROAD / 2, pos = [], col = [], idx = [];
+    const N = 24, hw = CFG.ROAD / 2, ew = .22, cw = .13;   // N is even so dashes line up across chunk borders
+    const offs = [-hw, -hw + ew, -cw, cw, hw - ew, hw];
     const asphalt = [.15, .17, .2], yellow = [.98, .75, .14], white = [.88, .9, .94];
-    const quad = (a, b, c, d, color) => {
-      const o = pos.length / 3; pos.push(...a, ...b, ...c, ...d);
-      for (let i = 0; i < 4; i++) col.push(...color);
-      idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
-    };
-    const pt = (z, off) => {
-      const d = W.dir(z), rx = -d.z, rz = d.x, l = Math.hypot(rx, rz) || 1, nx = rx / l, nz = rz / l;
-      return [W.rx(z) + nx * off, W.ry(z) + .06, z + nz * off];
-    };
-    for (let i = 0; i < slices; i++) {
-      const za = z0 + (z1 - z0) * i / slices, zb = z0 + (z1 - z0) * (i + 1) / slices;
-      quad(pt(za, -hw), pt(za, hw), pt(zb, -hw), pt(zb, hw), asphalt);
-      if (i % 2 === 0) quad(pt(za, -.12), pt(za, .12), pt(zb, -.12), pt(zb, .12), yellow);
-      quad(pt(za, -hw), pt(za, -hw + .2), pt(zb, -hw), pt(zb, -hw + .2), white);
-      quad(pt(za, hw - .2), pt(za, hw), pt(zb, hw - .2), pt(zb, hw), white);
+    const rows = [], pos = [], col = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const z = z0 + (z1 - z0) * i / N, d = W.dir(z), l = Math.hypot(d.x, d.z) || 1, nx = -d.z / l, nz = d.x / l, y = W.ry(z) + .05, cx = W.rx(z);
+      rows.push(offs.map(o => [cx + nx * o, y, z + nz * o]));
+    }
+    for (let i = 0; i < N; i++) for (let k = 0; k < 5; k++) {
+      const A = rows[i][k], B = rows[i][k + 1], C = rows[i + 1][k], D = rows[i + 1][k + 1];
+      const c = (k === 0 || k === 4) ? white : (k === 2 && i % 2 === 0) ? yellow : asphalt, o = pos.length / 3;
+      pos.push(...A, ...B, ...C, ...D); for (let q = 0; q < 4; q++) col.push(...c);
+      idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx); g.computeVertexNormals();
-    const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) { g.index.array.reverse(); g.computeVertexNormals(); break; }
     const m = new THREE.Mesh(g, this.roadMat); m.receiveShadow = true; group.add(m);
     return g;
   }
@@ -255,7 +283,7 @@ class Chunks {
 }
 
 /* ---------- vehicles ---------- */
-let DIR = null;
+let DIR = null; // which sign of engine force pushes a vehicle forward (found by experiment once)
 const SPECS = [
  { id:'sport', name:'Sports Car', icon:'🏎️', mass:1400, half:[.95,.42,2.15], off:.22, tx:.88, fz:-1.36, rz:1.32, r:.4, wd:.28, force:8000, brake:140, steer:.52, max:195, rest:.36, trav:.3, slip:4.8, stab:0, pitch:1, camH:2.75, camD:6.8, hood:[0,1.08,-.35], seat:[-.36,.46,.08], lx:.66, ly:.22, lzf:-2.18, lzr:2.18 },
  { id:'pickup', name:'Pickup Truck', icon:'🛻', mass:2200, half:[1,.55,2.5], off:.35, tx:.95, fz:-1.7, rz:1.6, r:.5, wd:.36, force:11000, brake:200, steer:.45, max:140, rest:.5, trav:.4, slip:4.6, stab:0, pitch:.85, camH:3.4, camD:8.2, hood:[0,1.55,-.4], seat:[-.4,.95,-.5], lx:.75, ly:.5, lzf:-2.52, lzr:2.52 },
@@ -267,11 +295,11 @@ const SPECS = [
 class Vehicle {
   constructor(spec, scene, world, groundMat, onHit) {
     const s = this.spec = spec, [hx, hy, hz] = s.half;
-    Object.assign(this, { world, max: s.max, pitch: s.pitch, camH: s.camH, camD: s.camD, half: s.half, hood: new THREE.Vector3(...s.hood), maxForce: s.force, maxBrake: s.brake, maxSteer: s.steer, stab: s.stab, steer: 0, spin: 0, dir: 1, active: false });
-    const mat = new CANNON.Material('chassis_' + s.id);
+    Object.assign(this, { world, max: s.max, pitch: s.pitch, camH: s.camH, camD: s.camD, half: s.half, hood: new THREE.Vector3(...s.hood), maxForce: s.force, maxBrake: s.brake, maxSteer: s.steer, stab: s.stab, steer: 0, spin: 0, dir: 1 });
+    const mat = new CANNON.Material('chassis');
     this.body = new CANNON.Body({ mass: s.mass, material: mat, angularDamping: s.stab ? .6 : .45, linearDamping: .03 });
     this.body.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, s.off, 0));
-    const sy = s.off - hy + .15, sr = s.id === 'bus' ? .4 : .3;
+    const sy = s.off - hy + .15, sr = s.id === 'bus' ? .4 : .3; // spheres under the body so it can touch the ground if the suspension bottoms out
     [[-.85, -.8], [.85, -.8], [-.85, .8], [.85, .8]].forEach(([a, b]) => this.body.addShape(new CANNON.Sphere(sr), new CANNON.Vec3(hx * a, sy, hz * b)));
     world.addContactMaterial(new CANNON.ContactMaterial(mat, groundMat, { friction: .05, restitution: .05 }));
     this.body.addEventListener('collide', onHit);
@@ -281,7 +309,9 @@ class Vehicle {
       dampingRelaxation: 2.8, dampingCompression: 4.6, maxSuspensionForce: s.mass * 110, rollInfluence: s.stab ? .02 : .06,
       axleLocal: new CANNON.Vec3(1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(), maxSuspensionTravel: s.trav,
       customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true };
+    // 0 front-left, 1 front-right, 2 rear-left, 3 rear-right (front is -Z)
     [[-s.tx, s.fz], [s.tx, s.fz], [-s.tx, s.rz], [s.tx, s.rz]].forEach(([x, z]) => { wo.chassisConnectionPointLocal.set(x, conn, z); this.vehicle.addWheel(wo); });
+    // keeps the motorbike upright
     this._pre = () => { if (!this.stab) return; const u = new CANNON.Vec3(0, 1, 0); this.body.quaternion.vmult(u, u); this.body.torque.x -= u.z * this.stab; this.body.torque.z += u.x * this.stab; };
 
     this.group = new THREE.Group(); this.build(); scene.add(this.group);
@@ -298,24 +328,8 @@ class Vehicle {
     if (DIR === null) { this.calibrate(); DIR = this.dir; } else this.dir = DIR;
     this.reset(0);
   }
-  add() {
-    if (!this.active) {
-      this.vehicle.addToWorld(this.world);
-      this.world.addEventListener('preStep', this._pre);
-      this.active = true;
-    }
-    this.group.visible = true;
-    this.wheels.forEach(w => w.visible = true);
-  }
-  remove() {
-    if (this.active) {
-      this.vehicle.removeFromWorld(this.world);
-      this.world.removeEventListener('preStep', this._pre);
-      this.active = false;
-    }
-    this.group.visible = false;
-    this.wheels.forEach(w => w.visible = false);
-  }
+  add() { this.vehicle.addToWorld(this.world); this.world.addEventListener('preStep', this._pre); this.group.visible = true; this.wheels.forEach(w => w.visible = true); }
+  remove() { this.vehicle.removeFromWorld(this.world); this.world.removeEventListener('preStep', this._pre); this.group.visible = false; this.wheels.forEach(w => w.visible = false); }
   build() {
     const s = this.spec, g = this.group, M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .6, ...o });
     const A = (w, h, l, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
@@ -350,6 +364,7 @@ class Vehicle {
     this.driver.add(t, h); g.add(this.driver);
   }
   forward() { const f = new CANNON.Vec3(0, 0, -1); this.body.quaternion.vmult(f, f); return f; }
+  // finds by experiment which engine-force sign drives forward, so it can never be backwards
   calibrate() {
     this.reset(0);
     for (let w = 0; w < 4; w++) { this.vehicle.setBrake(60, w); this.vehicle.applyEngineForce(0, w); }
@@ -363,38 +378,11 @@ class Vehicle {
   reset(z = null) {
     const zz = z !== null ? z : this.body.position.z, d = W.dir(zz);
     this.body.velocity.set(0, 0, 0); this.body.angularVelocity.set(0, 0, 0);
-    this.body.force.set(0, 0, 0); this.body.torque.set(0, 0, 0);
-    this.body.position.set(W.rx(zz), W.ry(zz) + this.h0, zz);
-    this.body.quaternion.setFromEuler(0, Math.atan2(-d.x, -d.z), 0);
-    this.steer = 0;
-    this.syncVisuals();
+    this.body.position.set(W.rx(zz), W.ry(zz) + this.h0, zz); this.body.quaternion.setFromEuler(0, Math.atan2(-d.x, -d.z), 0); this.steer = 0;
   }
   place(p, yaw) {
     this.body.velocity.set(0, 0, 0); this.body.angularVelocity.set(0, 0, 0);
-    this.body.force.set(0, 0, 0); this.body.torque.set(0, 0, 0);
-    this.body.position.set(p.x, W.h(p.x, p.z) + this.h0 + 0.12, p.z);
-    this.body.quaternion.setFromEuler(0, yaw, 0);
-    this.steer = 0;
-    for (let i = 0; i < 4; i++) {
-      this.vehicle.setSteeringValue(0, i);
-      this.vehicle.applyEngineForce(0, i);
-      this.vehicle.setBrake(0, i);
-    }
-    this.syncVisuals();
-  }
-  syncVisuals() {
-    const bp = this.body.position, bq = this.body.quaternion;
-    this.group.position.set(bp.x, bp.y, bp.z);
-    this.group.quaternion.set(bq.x, bq.y, bq.z, bq.w);
-    const sq = new THREE.Quaternion(), rq = new THREE.Quaternion();
-    for (let i = 0; i < 4; i++) {
-      this.vehicle.updateWheelTransform(i);
-      const t = this.vehicle.wheelInfos[i].worldTransform, m = this.wheels[i];
-      m.position.set(t.position.x, t.position.y, t.position.z);
-      m.quaternion.copy(this.group.quaternion);
-      if (i < 2) m.quaternion.multiply(sq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.steer));
-      m.quaternion.multiply(rq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.spin));
-    }
+    this.body.position.set(p.x, Math.max(p.y + .4, W.h(p.x, p.z) + this.h0), p.z); this.body.quaternion.setFromEuler(0, yaw, 0); this.steer = 0;
   }
   exitPos(chunks) {
     const p = this.body.position, q = new THREE.Quaternion(this.body.quaternion.x, this.body.quaternion.y, this.body.quaternion.z, this.body.quaternion.w), hx = this.half[0], hz = this.half[2];
@@ -409,7 +397,7 @@ class Vehicle {
     let eng = 0, brake = 0, hand = false;
     if (driving) {
       const sf = Math.max(.32, 1 - kmh / (this.max * 1.1));
-      this.steer += (((input.left - input.right) * this.maxSteer * sf) - this.steer) * Math.min(1, dt * 10);
+      this.steer += (((input.left - input.right) * this.maxSteer * sf) - this.steer) * Math.min(1, dt * 10); // + = left
       hand = input.brake;
       if (input.forward) { if (vf < -1) brake = this.maxBrake; else eng = this.dir * this.maxForce * Math.max(.1, 1 - kmh / this.max); }
       else if (input.backward) { if (vf > 1) brake = this.maxBrake; else eng = -this.dir * this.maxForce * .65 * Math.max(.1, 1 - kmh / (this.max * .33)); }
@@ -424,12 +412,19 @@ class Vehicle {
       this.vehicle.setBrake(i > 1 && hand ? this.maxBrake * 1.5 : brake, i);
       if (i > 1) this.vehicle.wheelInfos[i].frictionSlip = hand ? sp.slip * .33 : sp.slip;
     }
-    const bp = this.body.position;
-    if (bp.y < W.h(bp.x, bp.z) - 2) this.reset();
+    if (this.body.position.y < W.h(this.body.position.x, this.body.position.z) - 2) this.reset();
 
+    const bp = this.body.position, bq = this.body.quaternion;
+    this.group.position.set(bp.x, bp.y, bp.z); this.group.quaternion.set(bq.x, bq.y, bq.z, bq.w);
     this.spin -= vf * dt / sp.r;
-    this.syncVisuals();
-
+    const sq = new THREE.Quaternion(), rq = new THREE.Quaternion();
+    for (let i = 0; i < 4; i++) {
+      this.vehicle.updateWheelTransform(i);
+      const t = this.vehicle.wheelInfos[i].worldTransform, m = this.wheels[i];
+      m.position.set(t.position.x, t.position.y, t.position.z); m.quaternion.copy(this.group.quaternion);
+      if (i < 2) m.quaternion.multiply(sq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.steer));
+      m.quaternion.multiply(rq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.spin));
+    }
     const right = new CANNON.Vec3(1, 0, 0); this.body.quaternion.vmult(right, right);
     let gear = 'P'; if (driving) gear = vf > .7 ? String(Math.min(6, Math.floor(kmh / (this.max / 6.5)) + 1)) : vf < -.7 ? 'R' : 'N';
     return { kmh, gear, hand, lateral: Math.abs(this.body.velocity.dot(right)), onRoad: Math.abs(bp.x - W.rx(bp.z)) <= CFG.ROAD * .55,
@@ -555,7 +550,7 @@ class Env {
   next(car) { this.i = (this.i + 1) % this.presets.length; return this.apply(car); }
 }
 
-/* ---------- sound ---------- */
+/* ---------- sound (all generated in the browser, no files needed) ---------- */
 class Sound {
   constructor() { this.ctx = null; this.on = true; this.lastCrash = 0; }
   init() {
@@ -563,9 +558,11 @@ class Sound {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.master.gain.value = this.on ? .7 : 0; this.master.connect(c.destination);
+    // noise buffer reused for wind, tires and footsteps
     const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
+    // engine = two oscillators -> low-pass filter -> gain
     this.engGain = c.createGain(); this.engGain.gain.value = 0;
     this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 400;
     this.o1 = c.createOscillator(); this.o1.type = 'sawtooth';
@@ -619,7 +616,7 @@ class Sound {
 function start() {
   const canvas = $('c');
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true }); }
   catch (e) { showError('Your browser could not start WebGL (3D graphics). Try Chrome, Edge or Firefox with hardware acceleration on.'); return; }
   renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -629,24 +626,16 @@ function start() {
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, .25, 480);
   const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, .85); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff7ed, 2.1); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { near: 10, far: 220, left: -65, right: 65, top: 65, bottom: -65 }); sun.shadow.bias = -.0005;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { near: 10, far: 220, left: -65, right: 65, top: 65, bottom: -65 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
   scene.add(sun, sun.target);
+  const LN = new THREE.Vector3(45, 65, 35).normalize(), LR = new THREE.Vector3(0, 1, 0).cross(LN).normalize(), LU = LN.clone().cross(LR), TEXEL = 130 / 2048, snap = new THREE.Vector3();
 
   const world = new CANNON.World(); world.gravity.set(0, -20, 0); world.broadphase = new CANNON.SAPBroadphase(world); world.allowSleep = false;
   const chunks = new Chunks(scene, world); chunks.update(new THREE.Vector3(0, 0, 0), Infinity);
-  const sound = new Sound();
+  const sound = new Sound(); const tut = { on: false, i: 0, ev: {}, st: {}, done: 0 }; let car = null; const vehicles = [];
   const onHit = e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 3) sound.crash(v); };
-
-  // Pre-build all vehicles before the first frame so lights/shaders compile once and calibration runs cleanly
-  const vehicles = SPECS.map(sp => {
-    const v = new Vehicle(sp, scene, world, chunks.groundMat, onHit);
-    v.remove();
-    return v;
-  });
-  let car = vehicles[0];
-  car.add();
-  car.reset(0);
-
+  const makeVehicle = i => vehicles[i] || (vehicles[i] = new Vehicle(SPECS[i], scene, world, chunks.groundMat, onHit));
+  car = makeVehicle(0);
   const walker = new Walker(scene, world, chunks.groundMat);
   const cam = new Cam(camera, canvas);
   const env = new Env(scene, sun, hemi); env.apply(car);
@@ -677,17 +666,17 @@ function start() {
     if (mode === 'DRIVING') {
       const pos = car.exitPos(chunks), e = new THREE.Euler().setFromQuaternion(car.group.quaternion, 'YXZ');
       mode = 'WALKING'; car.driver.visible = false; walker.spawn(pos, e.y); cam.yaw = e.y; cam.pitch = .26;
-      sound.door(); toast('Exited vehicle: walking mode');
+      tut.ev.exit = 1; sound.door(); toast('Exited vehicle: walking mode');
     } else {
       const a = walker.body.position, b = car.body.position;
-      if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= 4.5) { mode = 'DRIVING'; walker.despawn(); car.driver.visible = true; sound.door(); toast('Entered vehicle: driving mode'); }
+      if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= 4.5) { mode = 'DRIVING'; walker.despawn(); car.driver.visible = true; tut.ev.enter = 1; sound.door(); toast('Entered vehicle: driving mode'); }
       else toast('Move closer to the car to enter');
     }
     refreshUI();
   }
-  const camSwitch = () => { toast('Camera: ' + cam.cycle(mode === 'DRIVING')); refreshUI(); };
-  const weather = () => { const n = env.next(car); $('bWeather').textContent = n + ' [T]'; toast('Environment: ' + n); };
-  const recover = () => { if (mode === 'DRIVING') { car.reset(); toast('Car recovered onto road'); } else { walker.reset(); toast('Player recovered onto road'); } };
+  const camSwitch = () => { tut.ev.cam = 1; toast('Camera: ' + cam.cycle(mode === 'DRIVING')); refreshUI(); };
+  const weather = () => { tut.ev.weather = 1; const n = env.next(car); $('bWeather').textContent = n + ' [T]'; toast('Environment: ' + n); };
+  const recover = () => { tut.ev.recover = 1; if (mode === 'DRIVING') { car.reset(); toast('Car recovered onto road'); } else { walker.reset(); toast('Player recovered onto road'); } };
   const mute = () => { sound.init(); const on = sound.toggle(); $('bSound').textContent = 'Sound: ' + (on ? 'On' : 'Off') + ' [M]'; };
 
   const ring = v => $('ring').style.setProperty('--p', Math.round(Math.min(1, v) * 100) + '%');
@@ -695,17 +684,10 @@ function start() {
   SPECS.forEach((sp, i) => { const b = document.createElement('button'); b.className = 'gc'; b.innerHTML = `<span class="ic">${sp.icon}</span><b>${sp.name}</b><small>${sp.max} km/h · key ${i + 1}</small>`; b.onclick = () => swapVehicle(i); garage.appendChild(b); });
   const markGarage = () => [...garage.children].forEach((b, i) => b.classList.toggle('on', vehicles[i] === car));
   function swapVehicle(i) {
-    const next = vehicles[i];
-    if (!next) return;
-    if (next === car) { garage.classList.remove('open'); return; }
+    if (vehicles[i] === car) { garage.classList.remove('open'); return; }
     const p = car.body.position, pos = { x: p.x, y: p.y, z: p.z }, yaw = new THREE.Euler().setFromQuaternion(car.group.quaternion, 'YXZ').y;
-    car.remove();
-    car = next;
-    car.add();
-    car.place(pos, yaw);
-    car.driver.visible = mode === 'DRIVING';
-    env.apply(car);
-    garage.classList.remove('open'); markGarage(); refreshUI(); sound.init(); sound.door(); toast('Switched to ' + car.spec.name);
+    car.remove(); car = makeVehicle(i); car.place(pos, yaw); car.driver.visible = mode === 'DRIVING'; env.apply(car);
+    garage.classList.remove('open'); markGarage(); refreshUI(); sound.init(); sound.door(); tut.ev.garage = 1; toast('Switched to ' + car.spec.name);
   }
   $('bGarage').onclick = () => garage.classList.toggle('open');
   $('go').onclick = () => { $('start').style.display = 'none'; sound.init(); canvas.focus(); };
@@ -720,6 +702,40 @@ function start() {
     if (!driving) { const b = car.body.position, [x, y] = P(b.x, b.z); mc.fillStyle = '#34d399'; mc.fillRect(x - 3, y - 3, 6, 6); }
     mc.fillStyle = '#38bdf8'; mc.beginPath(); mc.moveTo(cx, cy - 8); mc.lineTo(cx - 5, cy + 6); mc.lineTo(cx + 5, cy + 6); mc.closePath(); mc.fill();
   }
+  /* ----- interactive tutorial: every step watches what the player actually does ----- */
+  const STEPS = [
+    { t: 'Accelerate', d: 'Hold the gas pedal to build speed. Reach 30 km/h. Watch the speedometer ring fill up.', k: [['KeyW,ArrowUp', 'W / ↑']], p: c => c.driving ? c.kmh / 30 : 0 },
+    { t: 'Steer', d: 'While moving, steer left and then right. The faster you go, the less the wheels turn, so ease off the gas in corners.', k: [['KeyA,ArrowLeft', 'A / ←'], ['KeyD,ArrowRight', 'D / →']], p: c => { if (c.driving && c.kmh > 8) { if (c.input.left) c.st.l = 1; if (c.input.right) c.st.r = 1; } return ((c.st.l || 0) + (c.st.r || 0)) / 2; } },
+    { t: 'Brake to a stop', d: 'Get above 25 km/h, then press the brake pedal and come to a complete stop. Keep it pressed.', k: [['KeyS,ArrowDown', 'S / ↓']], p: c => { c.st.pk = Math.max(c.st.pk || 0, c.kmh); return c.st.pk < 25 ? c.st.pk / 50 : (c.kmh < 3 ? 1 : .5 + .45 * (1 - c.kmh / c.st.pk)); } },
+    { t: 'Reverse', d: 'When stopped, hold the brake pedal again and the vehicle backs up. The gear display shows R.', k: [['KeyS,ArrowDown', 'S / ↓']], p: c => c.driving && c.gear === 'R' ? Math.min(1, c.kmh / 8) : 0 },
+    { t: 'Handbrake drift', d: 'Drive above 25 km/h, steer, and hold Space. The rear wheels lose grip so the vehicle slides.', k: [['Space', 'Space']], p: c => c.driving && c.kmh > 25 ? (c.input.brake ? 1 : .5) : (c.driving ? c.kmh / 50 : 0) },
+    { t: 'Change the camera', d: 'Switch between chase and hood views. When walking, drag the mouse to look around.', k: [['KeyC', 'C']], p: c => c.ev.cam ? 1 : 0 },
+    { t: 'Open the garage', d: 'You have 5 vehicles: car, pickup, bus, ATV and motorbike. Press G, pick a different one, or press a number key 1-5.', k: [['KeyG', 'G'], ['Digit1,Digit2,Digit3,Digit4,Digit5', '1-5']], p: c => c.ev.garage ? 1 : 0 },
+    { t: 'Weather and time', d: 'Cycle through day, sunset, fog and night. Headlights switch on automatically.', k: [['KeyT', 'T']], p: c => c.ev.weather ? 1 : 0 },
+    { t: 'Get out, then back in', d: 'Press F to step out and walk around (WASD, Shift to sprint, Space to jump). Walk back to the vehicle and press F again.', k: [['KeyF,KeyE', 'F']], p: c => c.ev.enter && c.ev.exit ? 1 : c.ev.exit ? .5 : 0 },
+    { t: 'Recover', d: 'Stuck or flipped? Press R to put the vehicle back on the road. Press H to use the horn.', k: [['KeyR', 'R'], ['KeyH', 'H']], p: c => c.ev.recover ? 1 : 0 }
+  ];
+  function capSet(code, down) { document.querySelectorAll('kbd[data-c]').forEach(k => { if (k.dataset.c.split(',').includes(code)) k.classList.toggle('down', down); }); }
+  function tutShow(i) {
+    tut.i = i; tut.st = {}; tut.ev = {}; tut.done = 0; const st = STEPS[i];
+    $('tutStep').textContent = `STEP ${i + 1} OF ${STEPS.length}`; $('tutTitle').textContent = st.t; $('tutText').textContent = st.d;
+    $('tutKeys').innerHTML = st.k.map(([c, l]) => `<kbd data-c="${c}">${l}</kbd>`).join('');
+    $('tutDots').innerHTML = STEPS.map((_, j) => `<s class="${j < i ? 'd' : j === i ? 'c' : ''}"></s>`).join('');
+    $('tutFill').style.width = '0%'; $('tut').classList.remove('ok'); for (const c in keys) if (keys[c]) capSet(c, true);
+  }
+  function tutStart() { tut.on = true; $('tut').classList.add('on'); tutShow(0); if (mode === 'WALKING') toast('Walk back to the vehicle and press F to start'); }
+  function tutEnd(done) { tut.on = false; $('tut').classList.remove('on'); try { localStorage.setItem('hd_tut', '1'); } catch (e) { } toast(done ? 'Tutorial complete! Enjoy free roam' : 'Tutorial skipped. Reopen it any time from the top bar'); }
+  function tutUpdate(kmh, driving, gear) {
+    if (!tut.on) return;
+    if (tut.done) { if (performance.now() - tut.done > 900) { tut.i + 1 < STEPS.length ? tutShow(tut.i + 1) : tutEnd(true); } return; }
+    const st = STEPS[tut.i], pr = Math.max(0, Math.min(1, st.p({ kmh, driving, gear, input, st: tut.st, ev: tut.ev })));
+    $('tutFill').style.width = Math.round(pr * 100) + '%';
+    if (pr >= 1) { tut.done = performance.now(); $('tut').classList.add('ok'); $('tutTitle').textContent = '✓ ' + st.t; sound.tone(660, 990, .18, .2); }
+  }
+  $('goTut').onclick = () => { $('start').style.display = 'none'; sound.init(); canvas.focus(); tutStart(); };
+  $('bTut').onclick = tutStart; $('tutSkip').onclick = () => tutEnd(false);
+  $('bHelp').onclick = () => { const h = $('bl'); h.style.display = getComputedStyle(h).display === 'none' ? 'block' : 'none'; };
+  try { if (localStorage.getItem('hd_tut')) $('goTut').textContent = '🎓 Replay driving tutorial'; } catch (e) { }
   $('bEnter').onclick = toggleVehicle; $('bCam').onclick = camSwitch; $('bWeather').onclick = weather; $('bReset').onclick = recover; $('bSound').onclick = mute;
   $('tAct').onclick = toggleVehicle;
 
@@ -727,7 +743,7 @@ function start() {
     sound.init();
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    keys[e.code] = true; sync();
+    keys[e.code] = true; sync(); capSet(e.code, true);
     if (e.code === 'KeyF' || e.code === 'KeyE') toggleVehicle();
     if (e.code === 'KeyC') camSwitch(); if (e.code === 'KeyT') weather(); if (e.code === 'KeyR') recover(); if (e.code === 'KeyM') mute();
     if (e.code === 'KeyH' && mode === 'DRIVING') sound.horn();
@@ -735,7 +751,7 @@ function start() {
     if (/^Digit[1-9]$/.test(e.code) && +e.code[5] <= SPECS.length) swapVehicle(+e.code[5] - 1);
     if (e.code === 'Space' && mode === 'WALKING' && walker.grounded) sound.jump();
   });
-  addEventListener('keyup', e => { keys[e.code] = false; sync(); });
+  addEventListener('keyup', e => { keys[e.code] = false; sync(); capSet(e.code, false); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; sync(); });
   addEventListener('pointerdown', () => { sound.init(); canvas.focus(); });
   addEventListener('touchstart', () => sound.init(), { passive: true });
@@ -750,7 +766,7 @@ function start() {
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
   let total = 0, last = new THREE.Vector3(car.body.position.x, car.body.position.y, car.body.position.z), lastT = performance.now(), lastStep = 0;
-  refreshUI(); markGarage(); $('go').focus();
+  refreshUI(); markGarage(); $('goTut').focus();
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -764,7 +780,10 @@ function start() {
     const fd = av.distanceTo(last); if (fd < 20) total += fd; last.copy(av);
 
     const cc = chunks.update(av, 2);
-    sun.position.set(ap.x + 45, ap.y + 65, ap.z + 35); sun.target.position.set(ap.x, ap.y, ap.z);
+    // move the shadow camera in whole shadow-map texels so shadows never shimmer
+    const sx = Math.round((ap.x * LR.x + ap.y * LR.y + ap.z * LR.z) / TEXEL) * TEXEL, sy = Math.round((ap.x * LU.x + ap.y * LU.y + ap.z * LU.z) / TEXEL) * TEXEL, sz = ap.x * LN.x + ap.y * LN.y + ap.z * LN.z;
+    snap.set(0, 0, 0).addScaledVector(LR, sx).addScaledVector(LU, sy).addScaledVector(LN, sz);
+    sun.target.position.copy(snap); sun.position.set(snap.x + 45, snap.y + 65, snap.z + 35);
 
     if (driving) {
       cam.driving(dt, car, ct.kmh);
@@ -782,6 +801,7 @@ function start() {
       if (wt.moving && si !== lastStep) { sound.step(wt.onRoad); } lastStep = si;
       sound.update({ driving: false, kmh: wt.kmh * .5, throttle: 0, lateral: 0, hand: false, onRoad: wt.onRoad });
     }
+    tutUpdate(ct.kmh, driving, ct.gear);
     drawMap(av, driving);
     $('dist').textContent = (total / 1000).toFixed(2) + ' km'; $('alt').textContent = Math.round(ap.y) + ' m';
     renderer.render(scene, camera);
