@@ -328,8 +328,20 @@ class Vehicle {
     if (DIR === null) { this.calibrate(); DIR = this.dir; } else this.dir = DIR;
     this.reset(0);
   }
-  add() { this.vehicle.addToWorld(this.world); this.world.addEventListener('preStep', this._pre); this.group.visible = true; this.wheels.forEach(w => w.visible = true); }
-  remove() { this.vehicle.removeFromWorld(this.world); this.world.removeEventListener('preStep', this._pre); this.group.visible = false; this.wheels.forEach(w => w.visible = false); }
+  add() {
+    if (!this.world.bodies.includes(this.body)) this.world.addBody(this.body);
+    this.vehicle.addToWorld(this.world);
+    this.world.removeEventListener('preStep', this._pre);
+    this.world.addEventListener('preStep', this._pre);
+    this.group.visible = true;
+    this.wheels.forEach(w => w.visible = true);
+  }
+  remove() {
+    this.vehicle.removeFromWorld(this.world);
+    this.world.removeEventListener('preStep', this._pre);
+    this.group.visible = false;
+    this.wheels.forEach(w => w.visible = false);
+  }
   build() {
     const s = this.spec, g = this.group, M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .6, ...o });
     const A = (w, h, l, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
@@ -685,9 +697,23 @@ function start() {
   const markGarage = () => [...garage.children].forEach((b, i) => b.classList.toggle('on', vehicles[i] === car));
   function swapVehicle(i) {
     if (vehicles[i] === car) { garage.classList.remove('open'); return; }
-    const p = car.body.position, pos = { x: p.x, y: p.y, z: p.z }, yaw = new THREE.Euler().setFromQuaternion(car.group.quaternion, 'YXZ').y;
-    car.remove(); car = makeVehicle(i); car.place(pos, yaw); car.driver.visible = mode === 'DRIVING'; env.apply(car);
-    garage.classList.remove('open'); markGarage(); refreshUI(); sound.init(); sound.door(); tut.ev.garage = 1; toast('Switched to ' + car.spec.name);
+    const p = car.body.position;
+    const pos = { x: p.x, y: p.y, z: p.z };
+    const yaw = new THREE.Euler().setFromQuaternion(car.group.quaternion, 'YXZ').y;
+    const existed = Boolean(vehicles[i]);
+    car.remove();
+    car = makeVehicle(i);
+    if (existed) car.add();
+    car.place(pos, yaw);
+    car.driver.visible = mode === 'DRIVING';
+    env.apply(car);
+    garage.classList.remove('open');
+    markGarage();
+    refreshUI();
+    sound.init();
+    sound.door();
+    tut.ev.garage = 1;
+    toast('Switched to ' + car.spec.name);
   }
   $('bGarage').onclick = () => garage.classList.toggle('open');
   $('go').onclick = () => { $('start').style.display = 'none'; sound.init(); canvas.focus(); };
