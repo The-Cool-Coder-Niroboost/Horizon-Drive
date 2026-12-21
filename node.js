@@ -1,17 +1,20 @@
 // Shows a readable message on screen if anything goes wrong (instead of a silent black page)
-function showError(msg){
-  document.getElementById('errmsg').textContent = msg;
-  document.getElementById('err').style.display = 'flex';
+function showError(msg) {
+  const errmsg = document.getElementById('errmsg');
+  const err = document.getElementById('err');
+  if (errmsg) errmsg.textContent = msg;
+  if (err) err.style.display = 'flex';
 }
 window.addEventListener('error', e => { if (!window.__ok) showError('Error: ' + (e.message || 'unknown')); });
 window.addEventListener('unhandledrejection', e => showError('Error: ' + (e.reason && e.reason.message || e.reason)));
 setTimeout(() => { if (!window.__ok) showError('The 3D libraries (Three.js / cannon-es) did not load. Check your internet connection and reload.'); }, 8000);
+
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 window.__ok = true;
 
 const $ = id => document.getElementById(id);
-const CFG = { CHUNK: 120, SEGS: 24, RD: 2, ROAD: 12 };
+const CFG = { CHUNK: 120, SEGS: 36, RD: 2, ROAD: 12 };
 
 /* ---------- deterministic noise ---------- */
 const hash = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123; return n - Math.floor(n); };
@@ -21,7 +24,14 @@ function noise(x, z) {
   const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-function fbm(x, z) { let v = 0, a = .5, f = 1; for (let i = 0; i < 3; i++) { v += a * noise(x * f, z * f); f *= 2.05; a *= .5; } return v; }
+function fbm(x, z) {
+  let v = 0, a = .5, f = 1;
+  for (let i = 0; i < 3; i++) { v += a * noise(x * f, z * f); f *= 2.05; a *= .5; }
+  return v;
+}
+function ridged(x, z) {
+  return 1 - Math.abs(noise(x, z) * 2 - 1);
+}
 
 /* ---------- world: road + terrain ---------- */
 const W = {
@@ -30,30 +40,50 @@ const W = {
   dir(z) { return new THREE.Vector3(W.rx(z - 1) - W.rx(z), W.ry(z - 1) - W.ry(z), -1).normalize(); },
   h(x, z) {
     const rX = W.rx(z), rY = W.ry(z), d = Math.abs(x - rX);
-    const n = fbm(x * .0065 + 31.4, z * .0065 - 17.2);
-    const nat = rY + (n - .45) * 22 + Math.min(36, Math.max(0, (d - 26) * .16) * n * 2.1);
-    const flat = CFG.ROAD / 2 + 5, blend = 18;
+    const base = fbm(x * .0055 + 31.4, z * .0055 - 17.2);
+    const ridge = ridged(x * .011 - 9.2, z * .011 + 4.7) ** 2;
+    const basin = Math.sin(x * .0028 + z * .0022) * 6;
+    const distBoost = Math.max(0, d - 24);
+    const nat = rY + (base - .44) * 26 + basin + Math.min(54, (distBoost * .22) * (base * 1.4 + ridge * 1.1));
+    const flat = CFG.ROAD / 2 + 5, blend = 20;
     if (d <= flat) return rY;
-    if (d < flat + blend) { const t = (d - flat) / blend, s = t * t * (3 - 2 * t); return rY + (nat - rY) * s; }
+    if (d < flat + blend) {
+      const t = (d - flat) / blend, s = t * t * (3 - 2 * t);
+      return rY + (nat - rY) * s;
+    }
     return nat;
   }
 };
 
-/* ---------- chunks (terrain mesh + exact trimesh collider) ---------- */
+/* ---------- chunks (terrain mesh + exact trimesh collider + complex trees + guardrails) ---------- */
 class Chunks {
   constructor(scene, world) {
     this.scene = scene; this.world = world; this.map = new Map(); this.obstacles = [];
     this.groundMat = new CANNON.Material('ground');
     this.terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, flatShading: true });
     this.roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
-    this.trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: .9 });
-    this.leafA = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, flatShading: true });
-    this.leafB = new THREE.MeshStandardMaterial({ color: 0x40916c, flatShading: true });
+    this.trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: .92 });
+    this.leafA = new THREE.MeshStandardMaterial({ color: 0x1b4332, roughness: .88, flatShading: true });
+    this.leafB = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: .88, flatShading: true });
+    this.crownA = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: .85, flatShading: true });
+    this.crownB = new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: .85, flatShading: true });
+    this.crownWarm = new THREE.MeshStandardMaterial({ color: 0x52796f, roughness: .85, flatShading: true });
+    this.bushMat = new THREE.MeshStandardMaterial({ color: 0x386641, roughness: .92, flatShading: true });
     this.rockMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: .9, flatShading: true });
-    this.trunkGeo = new THREE.CylinderGeometry(.28, .42, 2.6, 6);
-    this.leafGeo = new THREE.ConeGeometry(1.9, 4.8, 7);
-    this.rockGeo = new THREE.DodecahedronGeometry(1.3, 0);
+    this.railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: .65, roughness: .35 });
+    this.postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: .4, roughness: .6 });
+
+    // Shared geometries so chunk disposal stays fast and leak-free
+    this.trunkGeo = new THREE.CylinderGeometry(.18, .44, 3.0, 7);
+    this.branchGeo = new THREE.CylinderGeometry(.06, .12, 1.5, 5);
+    this.pineTierGeo = new THREE.ConeGeometry(2.1, 2.6, 7);
+    this.crownGeo = new THREE.IcosahedronGeometry(1.55, 1);
+    this.bushGeo = new THREE.DodecahedronGeometry(.85, 0);
+    this.rockGeo = new THREE.DodecahedronGeometry(1.3, 1);
+    this.postGeo = new THREE.BoxGeometry(.16, .92, .16);
+    this.railGeo = new THREE.BoxGeometry(.12, .24, 5.2);
   }
+
   update(p, budget = 2) {
     const S = CFG.CHUNK, cx = Math.floor(p.x / S), cz = Math.floor(p.z / S), need = new Set(), missing = [];
     for (let dz = -CFG.RD; dz <= CFG.RD; dz++) for (let dx = -CFG.RD; dx <= CFG.RD; dx++) {
@@ -65,17 +95,99 @@ class Chunks {
     for (const [k, c] of this.map) if (!need.has(k)) this.destroy(k, c);
     return { cx, cz };
   }
+
+  makeTree(seed, kind, sc) {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(this.trunkGeo, this.trunkMat);
+    trunk.position.y = 1.5;
+    trunk.castShadow = true;
+    g.add(trunk);
+
+    if (kind === 'pine') {
+      const tiers = [
+        { y: 2.8, r: 1.15, h: 1.1 },
+        { y: 4.1, r: .92, h: 1.05 },
+        { y: 5.3, r: .64, h: .95 },
+        { y: 6.2, r: .38, h: .85 }
+      ];
+      tiers.forEach((t, idx) => {
+        const m = new THREE.Mesh(this.pineTierGeo, idx % 2 ? this.leafB : this.leafA);
+        m.position.y = t.y;
+        m.scale.set(t.r, t.h, t.r);
+        m.rotation.y = seed * 6.28 + idx * .7;
+        m.castShadow = true;
+        g.add(m);
+      });
+    } else {
+      const mat = seed > .65 ? this.crownWarm : (seed > .35 ? this.crownB : this.crownA);
+      const offsets = [
+        [0, 3.55, 0, 1.18],
+        [-.98, 3.05, .36, .8],
+        [.92, 3.18, -.32, .84],
+        [.12, 4.4, -.22, .74],
+        [-.35, 3.65, -.75, .68]
+      ];
+      offsets.forEach(([x, y, z, r]) => {
+        const c = new THREE.Mesh(this.crownGeo, mat);
+        c.position.set(x, y, z);
+        c.scale.set(r, r * .82, r);
+        c.castShadow = true;
+        g.add(c);
+      });
+      const br1 = new THREE.Mesh(this.branchGeo, this.trunkMat);
+      br1.position.set(.38, 2.55, 0); br1.rotation.z = -.55; g.add(br1);
+      const br2 = new THREE.Mesh(this.branchGeo, this.trunkMat);
+      br2.position.set(-.34, 2.4, .22); br2.rotation.z = .5; br2.rotation.x = .3; g.add(br2);
+    }
+
+    g.scale.setScalar(sc);
+    return g;
+  }
+
+  addGuardrails(group, z0, z1) {
+    const step = 5, hw = CFG.ROAD / 2 + 1.05;
+    for (let z = z0; z < z1; z += step) {
+      const d = W.dir(z), l = Math.hypot(d.x, d.z) || 1;
+      const nx = -d.z / l, nz = d.x / l;
+      const y = W.ry(z), cx = W.rx(z);
+      const yaw = Math.atan2(-d.x, -d.z);
+
+      for (const side of [-1, 1]) {
+        const px = cx + nx * hw * side;
+        const pz = z + nz * hw * side;
+
+        const post = new THREE.Mesh(this.postGeo, this.postMat);
+        post.position.set(px, y + .42, pz);
+        post.rotation.y = yaw;
+        post.castShadow = true;
+        group.add(post);
+
+        const rail = new THREE.Mesh(this.railGeo, this.railMat);
+        rail.position.set(px, y + .72, pz);
+        rail.rotation.y = yaw;
+        rail.castShadow = true;
+        group.add(rail);
+      }
+    }
+  }
+
   create(cx, cz, key) {
     const S = CFG.CHUNK, N = CFG.SEGS, sx = cx * S, sz = cz * S;
     const group = new THREE.Group(), bodies = [], obs = [], geos = [];
     const geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2);
     const pa = geo.attributes.position, col = new Float32Array(pa.count * 3);
-    const cG = new THREE.Color(0x3a7d44), cD = new THREE.Color(0x6b8e4e), cS = new THREE.Color(0x7c7465), cR = new THREE.Color(0x6b7280), t = new THREE.Color();
+    const cG = new THREE.Color(0x3a7d44), cD = new THREE.Color(0x6b8e4e), cS = new THREE.Color(0x7c7465);
+    const cR = new THREE.Color(0x64748b), cA = new THREE.Color(0xdbeafe), t = new THREE.Color();
+
     for (let i = 0; i < pa.count; i++) {
       const wx = sx + pa.getX(i) + S / 2, wz = sz + pa.getZ(i) + S / 2, wy = W.h(wx, wz);
       pa.setXYZ(i, wx, wy, wz);
       const d = Math.abs(wx - W.rx(wz)), n = hash(wx * .1, wz * .1);
-      if (d < 12) t.copy(cS); else if (wy > 18) t.copy(cR).lerp(cD, .35); else t.copy(cG).lerp(cD, n * .65);
+      const slope = Math.abs(W.h(wx + 2, wz) - wy) + Math.abs(W.h(wx, wz + 2) - wy);
+      if (d < 12) t.copy(cS);
+      else if (wy > 34) t.copy(cR).lerp(cA, Math.min(1, (wy - 34) / 14));
+      else if (slope > 1.8 || wy > 18) t.copy(cR).lerp(cD, slope > 2.4 ? .12 : .38);
+      else t.copy(cG).lerp(cD, n * .65);
       col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
@@ -85,40 +197,66 @@ class Chunks {
     body.addShape(new CANNON.Trimesh(Array.from(pa.array), Array.from(geo.index.array)));
     this.world.addBody(body); bodies.push(body);
 
-    // road (only if the road passes through this chunk)
+    // road & guardrails (only if the road passes through this chunk)
     let hasRoad = false;
     for (let i = 0; i <= 20; i++) { const x = W.rx(sz + S * i / 20); if (x > sx - 12 && x < sx + S + 12) hasRoad = true; }
-    if (hasRoad) geos.push(this.road(group, sz, sz + S));
+    if (hasRoad) {
+      geos.push(this.road(group, sz, sz + S));
+      this.addGuardrails(group, sz, sz + S);
+    }
 
-    // scenery
-    for (let i = 0; i < 14; i++) {
+    // scenery: higher density with multi-part trees, rock clusters, and roadside bushes
+    for (let i = 0; i < 22; i++) {
       const rx = hash(cx * 31 + i, cz * 17), rz = hash(cx * 13, cz * 43 + i), rt = hash(cx + i * 7, cz - i * 3);
       const wx = sx + rx * S, wz = sz + rz * S;
-      if (Math.abs(wx - W.rx(wz)) < 15) continue;
+      if (Math.abs(wx - W.rx(wz)) < 15.5) continue;
       const wy = W.h(wx, wz);
-      if (rt > .28) {
-        const sc = .85 + hash(wx, wz) * .75, g = new THREE.Group();
-        g.position.set(wx, wy, wz); g.scale.setScalar(sc);
-        const tr = new THREE.Mesh(this.trunkGeo, this.trunkMat); tr.position.y = 1.3; tr.castShadow = true;
-        const lf = new THREE.Mesh(this.leafGeo, rt > .62 ? this.leafA : this.leafB); lf.position.y = 4.2; lf.castShadow = true;
-        g.add(tr, lf); group.add(g);
-        const r = .55 * sc, b = new CANNON.Body({ mass: 0 });
-        b.addShape(new CANNON.Box(new CANNON.Vec3(r, 1.8 * sc, r))); b.position.set(wx, wy + 1.8 * sc, wz);
+
+      if (rt > .35) {
+        const sc = .8 + hash(wx, wz) * .85;
+        const kind = hash(wx * .3, wz * .3) > .45 ? 'pine' : 'broad';
+        const g = this.makeTree(rt, kind, sc);
+        g.position.set(wx, wy, wz);
+        g.rotation.y = rx * Math.PI * 2;
+        group.add(g);
+
+        const r = .52 * sc, b = new CANNON.Body({ mass: 0 });
+        b.addShape(new CANNON.Box(new CANNON.Vec3(r, 1.9 * sc, r)));
+        b.position.set(wx, wy + 1.9 * sc, wz);
         this.world.addBody(b); bodies.push(b);
         const o = { x: wx, z: wz, r: r + .6 }; obs.push(o); this.obstacles.push(o);
-      } else {
-        const sc = .7 + hash(wz, wx) * 1.3, m = new THREE.Mesh(this.rockGeo, this.rockMat);
-        m.position.set(wx, wy + .5 * sc, wz); m.rotation.set(rx * 3, rz * 3, 0); m.scale.set(sc * 1.2, sc * .85, sc); m.castShadow = true;
-        group.add(m);
+      } else if (rt > .15) {
+        // Rock cluster (2–3 boulders grouped together)
+        const sc = .7 + hash(wz, wx) * 1.25;
+        const cg = new THREE.Group();
+        cg.position.set(wx, wy, wz);
+        const main = new THREE.Mesh(this.rockGeo, this.rockMat);
+        main.position.y = .45 * sc; main.rotation.set(rx * 3, rz * 3, 0); main.scale.set(sc * 1.25, sc * .85, sc); main.castShadow = true;
+        cg.add(main);
+        const sub = new THREE.Mesh(this.rockGeo, this.rockMat);
+        sub.position.set(.95 * sc, .28 * sc, .55 * sc); sub.rotation.set(rz * 2, rx * 4, .4); sub.scale.setScalar(sc * .6); sub.castShadow = true;
+        cg.add(sub);
+        group.add(cg);
+
         const r = 1.05 * sc, b = new CANNON.Body({ mass: 0 });
         b.addShape(new CANNON.Sphere(r)); b.position.set(wx, wy + .5 * sc, wz);
         this.world.addBody(b); bodies.push(b);
         const o = { x: wx, z: wz, r: r + .5 }; obs.push(o); this.obstacles.push(o);
+      } else {
+        // Low bush (visual only, no collision body needed)
+        const sc = .65 + hash(wx, wz) * .7;
+        const bush = new THREE.Mesh(this.bushGeo, this.bushMat);
+        bush.position.set(wx, wy + .35 * sc, wz);
+        bush.scale.set(sc * 1.3, sc * .75, sc * 1.15);
+        bush.rotation.y = rx * 6;
+        bush.castShadow = true;
+        group.add(bush);
       }
     }
     this.scene.add(group);
     this.map.set(key, { group, bodies, geos, obs });
   }
+
   // One watertight strip mesh: asphalt, edge lines and centre dashes are separate, NON-overlapping strips
   // that share exact vertex positions, wound counter-clockwise (facing up).
   road(group, z0, z1) {
@@ -143,7 +281,9 @@ class Chunks {
     const m = new THREE.Mesh(g, this.roadMat); m.receiveShadow = true; group.add(m);
     return g;
   }
+
   clear(x, z, r = .9) { for (const o of this.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + r) return false; return true; }
+
   destroy(k, c) {
     this.scene.remove(c.group); c.geos.forEach(g => g.dispose());
     c.bodies.forEach(b => this.world.removeBody(b));
@@ -154,17 +294,17 @@ class Chunks {
 /* ---------- vehicles ---------- */
 let DIR = null; // which sign of engine force pushes a vehicle forward (found by experiment once)
 const SPECS = [
- { id:'sport', name:'Sports Car', icon:'🏎️', mass:1400, half:[.95,.42,2.15], off:.22, tx:.88, fz:-1.36, rz:1.32, r:.4, wd:.28, force:8000, brake:140, steer:.52, max:195, rest:.36, trav:.3, slip:4.8, stab:0, pitch:1, camH:2.75, camD:6.8, hood:[0,1.08,-.35], seat:[-.36,.46,.08], lx:.66, ly:.22, lzf:-2.18, lzr:2.18 },
- { id:'pickup', name:'Pickup Truck', icon:'🛻', mass:2200, half:[1,.55,2.5], off:.35, tx:.95, fz:-1.7, rz:1.6, r:.5, wd:.36, force:11000, brake:200, steer:.45, max:140, rest:.5, trav:.4, slip:4.6, stab:0, pitch:.85, camH:3.4, camD:8.2, hood:[0,1.55,-.4], seat:[-.4,.95,-.5], lx:.75, ly:.5, lzf:-2.52, lzr:2.52 },
- { id:'bus', name:'City Bus', icon:'🚌', mass:9000, half:[1.3,1.2,5], off:.95, tx:1.1, fz:-3.4, rz:3.2, r:.6, wd:.4, force:32000, brake:700, steer:.36, max:105, rest:.5, trav:.4, slip:5, stab:0, pitch:.6, camH:5.2, camD:13, hood:[-.7,2.7,-3.6], seat:[-.7,1.45,-3.6], lx:.9, ly:.7, lzf:-5.02, lzr:5.02 },
- { id:'atv', name:'ATV', icon:'🛺', mass:420, half:[.55,.35,.95], off:.35, tx:.58, fz:-.8, rz:.75, r:.38, wd:.3, force:3400, brake:90, steer:.55, max:95, rest:.45, trav:.4, slip:4.2, stab:0, pitch:1.35, camH:2.4, camD:5, hood:[0,1.35,-.3], seat:[0,.75,.05], lx:.4, ly:.5, lzf:-1, lzr:.98 },
- { id:'bike', name:'Motorbike', icon:'🏍️', mass:260, half:[.18,.4,.95], off:.3, tx:.07, fz:-.85, rz:.8, r:.36, wd:.14, force:1700, brake:45, steer:.6, max:175, rest:.4, trav:.3, slip:5, stab:1500, pitch:1.8, camH:2.3, camD:4.6, hood:[0,1.4,-.2], seat:[0,.6,.15], lx:0, ly:.45, lzf:-1, lzr:1 }
+  { id:'sport', name:'Sports Car', icon:'🏎️', mass:1400, half:[.95,.42,2.15], off:.22, tx:.88, fz:-1.36, rz:1.32, r:.4, wd:.28, force:8000, brake:140, steer:.52, max:195, rest:.36, trav:.3, slip:4.8, stab:0, pitch:1, camH:2.75, camD:6.8, hood:[0,1.08,-.35], seat:[-.36,.46,.08], lx:.66, ly:.22, lzf:-2.18, lzr:2.18 },
+  { id:'pickup', name:'Pickup Truck', icon:'🛻', mass:2200, half:[1,.55,2.5], off:.35, tx:.95, fz:-1.7, rz:1.6, r:.5, wd:.36, force:11000, brake:200, steer:.45, max:140, rest:.5, trav:.4, slip:4.6, stab:0, pitch:.85, camH:3.4, camD:8.2, hood:[0,1.55,-.4], seat:[-.4,.95,-.5], lx:.75, ly:.5, lzf:-2.52, lzr:2.52 },
+  { id:'bus', name:'City Bus', icon:'🚌', mass:9000, half:[1.3,1.2,5], off:.95, tx:1.1, fz:-3.4, rz:3.2, r:.6, wd:.4, force:32000, brake:700, steer:.36, max:105, rest:.5, trav:.4, slip:5, stab:0, pitch:.6, camH:5.2, camD:13, hood:[-.7,2.7,-3.6], seat:[-.7,1.45,-3.6], lx:.9, ly:.7, lzf:-5.02, lzr:5.02 },
+  { id:'atv', name:'ATV', icon:'🛺', mass:420, half:[.55,.35,.95], off:.35, tx:.58, fz:-.8, rz:.75, r:.38, wd:.3, force:3400, brake:90, steer:.55, max:95, rest:.45, trav:.4, slip:4.2, stab:0, pitch:1.35, camH:2.4, camD:5, hood:[0,1.35,-.3], seat:[0,.75,.05], lx:.4, ly:.5, lzf:-1, lzr:.98 },
+  { id:'bike', name:'Motorbike', icon:'🏍️', mass:260, half:[.18,.4,.95], off:.3, tx:.07, fz:-.85, rz:.8, r:.36, wd:.14, force:1700, brake:45, steer:.6, max:175, rest:.4, trav:.3, slip:5, stab:1500, pitch:1.8, camH:2.3, camD:4.6, hood:[0,1.4,-.2], seat:[0,.6,.15], lx:0, ly:.45, lzf:-1, lzr:1 }
 ];
 
 class Vehicle {
   constructor(spec, scene, world, groundMat, onHit) {
     const s = this.spec = spec, [hx, hy, hz] = s.half;
-    Object.assign(this, { world, max: s.max, pitch: s.pitch, camH: s.camH, camD: s.camD, half: s.half, hood: new THREE.Vector3(...s.hood), maxForce: s.force, maxBrake: s.brake, maxSteer: s.steer, stab: s.stab, steer: 0, spin: 0, dir: 1 });
+    Object.assign(this, { world, max: s.max, pitch: s.pitch, camH: s.camH, camD: s.camD, half: s.half, hood: new THREE.Vector3(...s.hood), maxForce: s.force, maxBrake: s.brake, maxSteer: s.steer, stab: s.stab, steer: 0, spin: 0, dir: 1, _engSmooth: 0 });
     const mat = new CANNON.Material('chassis');
     this.body = new CANNON.Body({ mass: s.mass, material: mat, angularDamping: s.stab ? .6 : .45, linearDamping: .03 });
     this.body.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, s.off, 0));
@@ -174,10 +314,12 @@ class Vehicle {
     this.body.addEventListener('collide', onHit);
     const conn = s.off - hy + .18; this.h0 = s.rest + s.r + .3 - conn;
     this.vehicle = new CANNON.RaycastVehicle({ chassisBody: this.body, indexRightAxis: 0, indexUpAxis: 1, indexForwardAxis: 2 });
-    const wo = { radius: s.r, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionStiffness: 42, suspensionRestLength: s.rest, frictionSlip: s.slip,
+    const wo = {
+      radius: s.r, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionStiffness: 42, suspensionRestLength: s.rest, frictionSlip: s.slip,
       dampingRelaxation: 2.8, dampingCompression: 4.6, maxSuspensionForce: s.mass * 110, rollInfluence: s.stab ? .02 : .06,
       axleLocal: new CANNON.Vec3(1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(), maxSuspensionTravel: s.trav,
-      customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true };
+      customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true
+    };
     // 0 front-left, 1 front-right, 2 rear-left, 3 rear-right (front is -Z)
     [[-s.tx, s.fz], [s.tx, s.fz], [-s.tx, s.rz], [s.tx, s.rz]].forEach(([x, z]) => { wo.chassisConnectionPointLocal.set(x, conn, z); this.vehicle.addWheel(wo); });
     // keeps the motorbike upright
@@ -191,12 +333,14 @@ class Vehicle {
     const tm = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: .85 }), rm = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: .7, roughness: .3 });
     for (let i = 0; i < 4; i++) {
       const g = new THREE.Group(), s2 = new THREE.Mesh(sg, tm); s2.rotation.x = Math.PI / 2;
-      g.add(new THREE.Mesh(tg, tm), new THREE.Mesh(rg, rm), new THREE.Mesh(sg, tm), s2); g.children[0].castShadow = true; scene.add(g); this.wheels.push(g);
+      g.add(new THREE.Mesh(tg, tm), new THREE.Mesh(rg, rm), new THREE.Mesh(sg, tm), s2);
+      g.children[0].castShadow = true; scene.add(g); this.wheels.push(g);
     }
     this.add();
     if (DIR === null) { this.calibrate(); DIR = this.dir; } else this.dir = DIR;
     this.reset(0);
   }
+
   add() {
     if (!this.world.bodies.includes(this.body)) this.world.addBody(this.body);
     this.vehicle.addToWorld(this.world);
@@ -205,46 +349,129 @@ class Vehicle {
     this.group.visible = true;
     this.wheels.forEach(w => w.visible = true);
   }
+
   remove() {
     this.vehicle.removeFromWorld(this.world);
     this.world.removeEventListener('preStep', this._pre);
     this.group.visible = false;
     this.wheels.forEach(w => w.visible = false);
   }
+
   build() {
     const s = this.spec, g = this.group, M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .6, ...o });
     const A = (w, h, l, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
-    const glass = M(0x0f172a, { metalness: .7, roughness: .15, transparent: true, opacity: .7 }), dark = M(0x1e293b);
-    this.tail = new THREE.MeshBasicMaterial({ color: 0x991b1b }); const hl = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const glass = M(0x0f172a, { metalness: .75, roughness: .12, transparent: true, opacity: .72 });
+    const dark = M(0x1e293b, { roughness: .7 }), chrome = M(0xcbd5e1, { metalness: .85, roughness: .2 });
+    this.tail = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+    const hl = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
     if (s.id === 'sport') {
-      const p = M(0x0ea5e9, { metalness: .45, roughness: .28 });
-      A(1.94, .56, 4.36, p, 0, .16, 0); A(1.56, .52, 2.15, glass, 0, .66, .18); A(1.52, .08, 1.65, p, 0, .93, .22); A(1.98, .24, .25, dark, 0, -.02, -2.15); A(1.98, .24, .25, dark, 0, -.02, 2.15);
+      const p = M(0x0ea5e9, { metalness: .5, roughness: .25 });
+      // Main body + sculpted hood
+      A(1.94, .54, 4.36, p, 0, .16, 0);
+      A(1.76, .14, 1.5, p, 0, .42, -1.25);
+      // Cabin & roof
+      A(1.56, .5, 2.05, glass, 0, .64, .18);
+      A(1.48, .08, 1.45, p, 0, .91, .22);
+      // Side mirrors
+      A(.24, .1, .14, p, -.96, .56, -.58);
+      A(.24, .1, .14, p, .96, .56, -.58);
+      // Front splitter, rear diffuser & wing spoiler
+      A(2.02, .12, .35, dark, 0, -.06, -2.18);
+      A(2.02, .18, .3, dark, 0, -.04, 2.15);
+      A(1.88, .07, .36, p, 0, .86, 1.98);
+      A(.08, .38, .22, dark, -.68, .66, 1.96);
+      A(.08, .38, .22, dark, .68, .66, 1.96);
+      // Side skirts & dual exhaust tips
+      A(.14, .16, 2.4, dark, -.96, -.02, 0);
+      A(.14, .16, 2.4, dark, .96, -.02, 0);
+      A(.16, .16, .2, chrome, -.42, -.02, 2.26);
+      A(.16, .16, .2, chrome, .42, -.02, 2.26);
+      // Hood vent & front grille
+      A(.65, .04, .55, dark, 0, .5, -1.32);
+      A(1.0, .18, .06, dark, 0, .12, -2.2);
     } else if (s.id === 'pickup') {
       const p = M(0xdc2626, { metalness: .4, roughness: .35 });
-      A(2, .8, 5, p, 0, .15, 0); A(1.9, .75, 1.9, glass, 0, .95, -.6); A(1.8, .08, 1.6, p, 0, 1.36, -.6); A(1.9, .1, 2.1, dark, 0, .58, 1.4);
-      A(.1, .4, 2.1, p, -.95, .8, 1.4); A(.1, .4, 2.1, p, .95, .8, 1.4); A(1.9, .4, .1, p, 0, .8, 2.45); A(2.1, .3, .25, dark, 0, -.1, -2.55); A(2.1, .3, .25, dark, 0, -.1, 2.55);
+      A(2, .78, 5, p, 0, .15, 0);
+      A(1.9, .74, 1.85, glass, 0, .94, -.58);
+      A(1.82, .09, 1.62, p, 0, 1.35, -.58);
+      // Bed floor & walls
+      A(1.9, .1, 2.1, dark, 0, .58, 1.4);
+      A(.12, .42, 2.1, p, -.94, .82, 1.4);
+      A(.12, .42, 2.1, p, .94, .82, 1.4);
+      A(1.9, .42, .12, p, 0, .82, 2.45);
+      // Roll bar & cargo rack
+      A(.08, .55, .08, chrome, -.78, 1.05, .48);
+      A(.08, .55, .08, chrome, .78, 1.05, .48);
+      A(1.64, .08, .08, chrome, 0, 1.3, .48);
+      // Side mirrors & running boards
+      A(.26, .16, .12, dark, -1.06, .88, -1.05);
+      A(.26, .16, .12, dark, 1.06, .88, -1.05);
+      A(.22, .1, 2.0, dark, -1.06, -.15, -.4);
+      A(.22, .1, 2.0, dark, 1.06, -.15, -.4);
+      // Heavy bumpers & chrome grille
+      A(2.14, .3, .28, chrome, 0, -.08, -2.55);
+      A(2.14, .3, .28, chrome, 0, -.08, 2.55);
+      A(1.12, .38, .06, chrome, 0, .28, -2.52);
     } else if (s.id === 'bus') {
-      const y = M(0xfacc15, { roughness: .4 });
-      A(2.6, 2.2, 10, y, 0, .95, 0); A(2.64, .8, 8.8, glass, 0, 1.4, .2); A(2.62, .2, 10.02, dark, 0, .45, 0); A(2.2, 1, .06, glass, 0, 1.3, -5.02); A(2.4, .1, 9.6, M(0xe5e7eb), 0, 2.08, 0); A(2.7, .3, .25, dark, 0, -.05, -5.05); A(2.7, .3, .25, dark, 0, -.05, 5.05);
+      const y = M(0xfacc15, { roughness: .38 });
+      A(2.6, 2.2, 10, y, 0, .95, 0);
+      A(2.64, .8, 8.8, glass, 0, 1.42, .2);
+      A(2.66, .2, 10.02, dark, 0, .45, 0);
+      A(2.2, 1.0, .06, glass, 0, 1.3, -5.02);
+      A(2.4, .12, 9.6, M(0xe5e7eb), 0, 2.1, 0);
+      // Roof AC units
+      A(1.2, .24, 1.5, M(0xe2e8f0), 0, 2.22, -1.8);
+      A(1.2, .24, 1.5, M(0xe2e8f0), 0, 2.22, 1.8);
+      // Destination sign & side mirrors
+      A(1.4, .24, .08, dark, 0, 1.92, -5.02);
+      A(.24, .34, .14, dark, -1.42, 1.35, -4.45);
+      A(.24, .34, .14, dark, 1.42, 1.35, -4.45);
+      // Bumpers & front grille
+      A(2.72, .32, .28, dark, 0, -.05, -5.06);
+      A(2.72, .32, .28, dark, 0, -.05, 5.06);
+      A(1.4, .28, .06, dark, 0, .4, -5.02);
     } else if (s.id === 'atv') {
-      const p = M(0x16a34a, { roughness: .5 });
-      A(1, .35, 1.7, p, 0, .3, 0); A(.5, .15, .8, dark, 0, .55, .2); A(.9, .08, .08, dark, 0, .85, -.55); A(.08, .5, .08, dark, 0, .6, -.55);
-      [-.62, .62].forEach(x => { A(.28, .12, .8, p, x, .35, -.8); A(.28, .12, .8, p, x, .35, .75); }); A(.8, .06, .5, dark, 0, .5, -.95);
+      const p = M(0x16a34a, { roughness: .48 });
+      A(1.0, .35, 1.72, p, 0, .3, 0);
+      A(.52, .16, .82, dark, 0, .56, .2);
+      A(.96, .07, .07, dark, 0, .86, -.55);
+      A(.08, .5, .08, dark, 0, .6, -.55);
+      // Fenders
+      [-.62, .62].forEach(x => { A(.3, .12, .82, p, x, .36, -.8); A(.3, .12, .82, p, x, .36, .75); });
+      // Front bumper & rear cargo rack
+      A(.9, .14, .14, dark, 0, .38, -.98);
+      A(.84, .05, .52, dark, 0, .52, .68);
+      A(.14, .14, .45, chrome, .36, .34, .7);
     } else {
-      const p = M(0x7c3aed, { metalness: .5, roughness: .3 });
-      A(.14, .28, 1.4, p, 0, .35, 0); A(.28, .22, .5, M(0xef4444, { metalness: .5 }), 0, .62, -.25); A(.26, .1, .6, dark, 0, .55, .3);
-      A(.7, .06, .06, dark, 0, .95, -.6); A(.06, .55, .06, dark, 0, .6, -.65); A(.08, .08, .7, M(0x94a3b8, { metalness: .8 }), .16, .25, .45);
+      const p = M(0x7c3aed, { metalness: .55, roughness: .28 });
+      A(.16, .3, 1.42, p, 0, .35, 0);
+      A(.32, .24, .54, M(0xef4444, { metalness: .5 }), 0, .64, -.25);
+      A(.28, .12, .64, dark, 0, .56, .32);
+      A(.76, .06, .06, dark, 0, .96, -.6);
+      A(.07, .58, .07, dark, 0, .62, -.65);
+      // Windshield visor & twin exhausts
+      A(.28, .28, .05, glass, 0, .88, -.72);
+      A(.08, .08, .72, chrome, .18, .25, .45);
+      A(.08, .08, .72, chrome, -.18, .25, .45);
     }
+
     this.lights = [];
     (s.lx > 0 ? [-s.lx, s.lx] : [0]).forEach(x => {
-      A(.34, .14, .08, hl, x, s.ly, s.lzf); A(.4, .14, .08, this.tail, x, s.ly, s.lzr);
-      const sp = new THREE.SpotLight(0xfffbeb, 0, 60, Math.PI * .22, .45, 1.1); sp.position.set(x, s.ly + .15, s.lzf + .1); sp.target.position.set(x, -.5, -18); g.add(sp, sp.target); this.lights.push(sp);
+      A(.34, .14, .08, hl, x, s.ly, s.lzf);
+      A(.4, .14, .08, this.tail, x, s.ly, s.lzr);
+      const sp = new THREE.SpotLight(0xfffbeb, 0, 60, Math.PI * .22, .45, 1.1);
+      sp.position.set(x, s.ly + .15, s.lzf + .1); sp.target.position.set(x, -.5, -18);
+      g.add(sp, sp.target); this.lights.push(sp);
     });
     this.driver = new THREE.Group(); this.driver.position.set(...s.seat);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(.34, .36, .22), M(0xf97316)), h = new THREE.Mesh(new THREE.BoxGeometry(.22, .22, .22), M(0xfde68a)); h.position.y = .3;
+    const t = new THREE.Mesh(new THREE.BoxGeometry(.34, .36, .22), M(0xf97316));
+    const h = new THREE.Mesh(new THREE.BoxGeometry(.22, .22, .22), M(0xfde68a)); h.position.y = .3;
     this.driver.add(t, h); g.add(this.driver);
   }
+
   forward() { const f = new CANNON.Vec3(0, 0, -1); this.body.quaternion.vmult(f, f); return f; }
+
   // finds by experiment which engine-force sign drives forward, so it can never be backwards
   calibrate() {
     this.reset(0);
@@ -256,15 +483,22 @@ class Vehicle {
     this.dir = Math.abs(v) < .05 ? 1 : (v > 0 ? 1 : -1);
     for (let w = 0; w < 4; w++) this.vehicle.applyEngineForce(0, w);
   }
+
   reset(z = null) {
     const zz = z !== null ? z : this.body.position.z, d = W.dir(zz);
     this.body.velocity.set(0, 0, 0); this.body.angularVelocity.set(0, 0, 0);
-    this.body.position.set(W.rx(zz), W.ry(zz) + this.h0, zz); this.body.quaternion.setFromEuler(0, Math.atan2(-d.x, -d.z), 0); this.steer = 0;
+    this.body.position.set(W.rx(zz), W.ry(zz) + this.h0, zz);
+    this.body.quaternion.setFromEuler(0, Math.atan2(-d.x, -d.z), 0);
+    this.steer = 0; this._engSmooth = 0;
   }
+
   place(p, yaw) {
     this.body.velocity.set(0, 0, 0); this.body.angularVelocity.set(0, 0, 0);
-    this.body.position.set(p.x, Math.max(p.y + .4, W.h(p.x, p.z) + this.h0), p.z); this.body.quaternion.setFromEuler(0, yaw, 0); this.steer = 0;
+    this.body.position.set(p.x, Math.max(p.y + .4, W.h(p.x, p.z) + this.h0), p.z);
+    this.body.quaternion.setFromEuler(0, yaw, 0);
+    this.steer = 0; this._engSmooth = 0;
   }
+
   exitPos(chunks) {
     const p = this.body.position, q = new THREE.Quaternion(this.body.quaternion.x, this.body.quaternion.y, this.body.quaternion.z, this.body.quaternion.w), hx = this.half[0], hz = this.half[2];
     for (const [ox, oz] of [[-(hx + 1.1), 0], [hx + 1.1, 0], [-(hx + 1.4), -1.2], [hx + 1.4, -1.2], [0, hz + 1.2]]) {
@@ -273,17 +507,34 @@ class Vehicle {
     }
     return new THREE.Vector3(p.x - hx - 1.2, W.h(p.x - hx - 1.2, p.z), p.z);
   }
+
   update(dt, input, driving) {
     const vf = this.body.velocity.dot(this.forward()), kmh = Math.abs(vf) * 3.6, sp = this.spec;
-    let eng = 0, brake = 0, hand = false;
+    const speedRatio = Math.min(1, kmh / this.max);
+    const curve = Math.max(.22, 1 - speedRatio * .78);
+    let targetEng = 0, brake = 0, hand = false;
+
     if (driving) {
       const sf = Math.max(.32, 1 - kmh / (this.max * 1.1));
       this.steer += (((input.left - input.right) * this.maxSteer * sf) - this.steer) * Math.min(1, dt * 10); // + = left
       hand = input.brake;
-      if (input.forward) { if (vf < -1) brake = this.maxBrake; else eng = this.dir * this.maxForce * Math.max(.1, 1 - kmh / this.max); }
-      else if (input.backward) { if (vf > 1) brake = this.maxBrake; else eng = -this.dir * this.maxForce * .65 * Math.max(.1, 1 - kmh / (this.max * .33)); }
-      else brake = 6;
-    } else { this.steer += (0 - this.steer) * Math.min(1, dt * 8); brake = this.maxBrake * 1.2; }
+      if (input.forward) {
+        if (vf < -1.8) brake = this.maxBrake * .85;
+        else targetEng = this.dir * this.maxForce * curve;
+      } else if (input.backward) {
+        if (vf > 1.8) brake = this.maxBrake * .85;
+        else targetEng = -this.dir * this.maxForce * .65 * Math.max(.2, 1 - kmh / (this.max * .35));
+      } else {
+        brake = 4;
+      }
+    } else {
+      this.steer += (0 - this.steer) * Math.min(1, dt * 8);
+      brake = this.maxBrake * 1.2;
+    }
+
+    // Smooth engine force so low speeds and road seams never jerk
+    this._engSmooth = (this._engSmooth ?? 0) + (targetEng - (this._engSmooth ?? 0)) * Math.min(1, dt * 12);
+    const eng = this._engSmooth;
 
     this.tail.color.setHex(brake > 20 || (driving && input.backward && vf > .5) ? 0xff2a2a : 0x991b1b);
     this.vehicle.setSteeringValue(this.steer, 0); this.vehicle.setSteeringValue(this.steer, 1);
@@ -308,8 +559,11 @@ class Vehicle {
     }
     const right = new CANNON.Vec3(1, 0, 0); this.body.quaternion.vmult(right, right);
     let gear = 'P'; if (driving) gear = vf > .7 ? String(Math.min(6, Math.floor(kmh / (this.max / 6.5)) + 1)) : vf < -.7 ? 'R' : 'N';
-    return { kmh, gear, hand, lateral: Math.abs(this.body.velocity.dot(right)), onRoad: Math.abs(bp.x - W.rx(bp.z)) <= CFG.ROAD * .55,
-      throttle: Math.min(1, Math.abs(eng) / this.maxForce + (kmh % 30) / 45) };
+    return {
+      kmh, gear, hand, lateral: Math.abs(this.body.velocity.dot(right)),
+      onRoad: Math.abs(bp.x - W.rx(bp.z)) <= CFG.ROAD * .55,
+      throttle: Math.min(1, Math.abs(eng) / this.maxForce + (kmh % 30) / 45)
+    };
   }
 }
 
@@ -439,11 +693,9 @@ class Sound {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.master.gain.value = this.on ? .7 : 0; this.master.connect(c.destination);
-    // noise buffer reused for wind, tires and footsteps
     const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
-    // engine = two oscillators -> low-pass filter -> gain
     this.engGain = c.createGain(); this.engGain.gain.value = 0;
     this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 400;
     this.o1 = c.createOscillator(); this.o1.type = 'sawtooth';
@@ -597,6 +849,7 @@ function start() {
     if (!driving) { const b = car.body.position, [x, y] = P(b.x, b.z); mc.fillStyle = '#34d399'; mc.fillRect(x - 3, y - 3, 6, 6); }
     mc.fillStyle = '#38bdf8'; mc.beginPath(); mc.moveTo(cx, cy - 8); mc.lineTo(cx - 5, cy + 6); mc.lineTo(cx + 5, cy + 6); mc.closePath(); mc.fill();
   }
+
   /* ----- interactive tutorial: every step watches what the player actually does ----- */
   const STEPS = [
     { t: 'Accelerate', d: 'Hold the gas pedal to build speed. Reach 30 km/h. Watch the speedometer ring fill up.', k: [['KeyW,ArrowUp', 'W / ↑']], p: c => c.driving ? c.kmh / 30 : 0 },
@@ -674,9 +927,11 @@ function start() {
     const ap = driving ? car.body.position : walker.body.position, av = new THREE.Vector3(ap.x, ap.y, ap.z);
     const fd = av.distanceTo(last); if (fd < 20) total += fd; last.copy(av);
 
-    const cc = chunks.update(av, 2);
+    chunks.update(av, 2);
     // move the shadow camera in whole shadow-map texels so shadows never shimmer
-    const sx = Math.round((ap.x * LR.x + ap.y * LR.y + ap.z * LR.z) / TEXEL) * TEXEL, sy = Math.round((ap.x * LU.x + ap.y * LU.y + ap.z * LU.z) / TEXEL) * TEXEL, sz = ap.x * LN.x + ap.y * LN.y + ap.z * LN.z;
+    const sx = Math.round((ap.x * LR.x + ap.y * LR.y + ap.z * LR.z) / TEXEL) * TEXEL;
+    const sy = Math.round((ap.x * LU.x + ap.y * LU.y + ap.z * LU.z) / TEXEL) * TEXEL;
+    const sz = ap.x * LN.x + ap.y * LN.y + ap.z * LN.z;
     snap.set(0, 0, 0).addScaledVector(LR, sx).addScaledVector(LU, sy).addScaledVector(LN, sz);
     sun.target.position.copy(snap); sun.position.set(snap.x + 45, snap.y + 65, snap.z + 35);
 
